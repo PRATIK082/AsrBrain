@@ -1,4 +1,4 @@
-.PHONY: install ingest index api ui test eval eval-build eval-run eval-holdout eval-gate \
+.PHONY: install ingest index api ui ui-react test eval eval-build eval-run eval-holdout eval-gate \
         eval-review eval-coverage eval-fixture golden-review docker-minimal docker-standard docker-full
 
 install:
@@ -15,6 +15,10 @@ api:
 
 ui:
 	streamlit run apps/streamlit/app.py
+
+# Experimental/legacy UI (not supported; Streamlit is the single supported chat UI).
+ui-react:
+	cd frontend && npm install && npm run dev
 
 test:
 	pytest -q
