@@ -1,0 +1,18 @@
+[
+  {
+    "label": "phase1-retrieval-all",
+    "generated_at": "2026-12-08T23:21:45",
+    "mode": "retrieval",
+    "split": "all",
+    "llm_model": null,
+    "n": 355,
+    "context_recall": 0.1312,
+    "citation_precision": null,
+    "faithfulness": null,
+    "answer_correctness": null,
+    "abstention_accuracy": null,
+    "hallucinated_id_rate_mean": null,
+    "latency_p50_s": 0.059,
+    "latency_p95_s": 0.075
+  }
+]
