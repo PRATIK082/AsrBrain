@@ -56,7 +56,6 @@ The app runs fully offline on a laptop. Screenshots captured from a live local i
 |---|---|
 | **Chat UI (Streamlit)** — conversation sidebar, streaming answer, citation chips, evidence/trace tabs | ![Chat UI](docs/images/demo-chat.png) |
 | **FastAPI /docs** — 20+ REST endpoints, OpenAPI schema | ![API Docs](docs/images/demo-api.png) |
-| **React frontend** (experimental) — same `/api/` SSE contract | ![React Frontend](docs/images/demo-frontend.png) |
 
 Run it yourself in 4 commands:
 
