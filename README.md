@@ -47,11 +47,31 @@ skeleton (`frontend/app/page.tsx`, same `/api/` SSE contract) share one look:
 | Trace tab | QueryPlan, routing (doctype auto), per-release retrieval, fusion/rerank, token caps, verification/confidence | `src/workflows/stages.py`, `src/generation/routing.py` |
 | Graph tab | Requirement/API/ECUC/table/figure links (multimodal graph) | `src/schema/multimodal_graph.py`, `src/retrieval/graph.py` |
 
-**Screenshots:** none checked in yet (no `*.png` in repo). To add:
-1. `streamlit run apps/streamlit/app.py` → ask “Explain CanIf initialization” → screenshot chat + Evidence/Trace tabs.
-2. Save to `docs/images/chatbox-chat.png`, `docs/images/chatbox-evidence.png`, `docs/images/chatbox-trace.png`.
-3. Reference them here:
-   `![Chat](docs/images/chatbox-chat.png)` etc.
+## Demo (local run)
+
+The app runs fully offline on a laptop. Screenshots captured from a live local instance
+(Streamlit UI + FastAPI backend + Ollama `ministral-3:14b`):
+
+| View | Screenshot |
+|---|---|
+| **Chat UI (Streamlit)** — conversation sidebar, streaming answer, citation chips, evidence/trace tabs | ![Chat UI](docs/images/demo-chat.png) |
+| **FastAPI /docs** — 20+ REST endpoints, OpenAPI schema | ![API Docs](docs/images/demo-api.png) |
+| **React frontend** (experimental) — same `/api/` SSE contract | ![React Frontend](docs/images/demo-frontend.png) |
+
+Run it yourself in 4 commands:
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env            # set LLM_MODEL to an Ollama model you have pulled
+python -m src.ingestion.pipeline --pdf-dir pdf --out data/canonical   # or use pre-built data/canonical/
+streamlit run apps/streamlit/app.py       # → http://localhost:8501
+```
+
+No Ollama running? Answers fall back to extractive, fully-cited passages. Cloud models
+(OpenAI GPT, Gemini, Opencode/Cloud…) work via the provider picker + session-only API key.
+
+> **Live demo clip:** record your own with `streamlit run apps/streamlit/app.py` then
+> `npx playwright screenshot http://localhost:8501 docs/images/demo-chat.png --viewport-size=1440,900`.
 
 Run the UI (one supported chat UI: Streamlit; the React/Next app in `frontend/` is experimental/legacy and not supported):
 
