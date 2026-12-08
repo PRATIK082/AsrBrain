@@ -47,17 +47,36 @@ skeleton (`frontend/app/page.tsx`, same `/api/` SSE contract) share one look:
 | Trace tab | QueryPlan, routing (doctype auto), per-release retrieval, fusion/rerank, token caps, verification/confidence | `src/workflows/stages.py`, `src/generation/routing.py` |
 | Graph tab | Requirement/API/ECUC/table/figure links (multimodal graph) | `src/schema/multimodal_graph.py`, `src/retrieval/graph.py` |
 
-**Screenshots:** none checked in yet (no `*.png` in repo). To add:
-1. `streamlit run apps/streamlit/app.py` → ask “Explain CanIf initialization” → screenshot chat + Evidence/Trace tabs.
-2. Save to `docs/images/chatbox-chat.png`, `docs/images/chatbox-evidence.png`, `docs/images/chatbox-trace.png`.
-3. Reference them here:
-   `![Chat](docs/images/chatbox-chat.png)` etc.
+## Demo (local run)
 
-Run the UI:
+The app runs fully offline on a laptop. Screenshots captured from a live local instance
+(Streamlit UI + FastAPI backend + Ollama `ministral-3:14b`):
+
+| View | Screenshot |
+|---|---|
+| **Chat UI (Streamlit)** — conversation sidebar, streaming answer, citation chips, evidence/trace tabs | ![Chat UI](docs/images/demo-chat.png) |
+| **FastAPI /docs** — 20+ REST endpoints, OpenAPI schema | ![API Docs](docs/images/demo-api.png) |
+
+Run it yourself in 4 commands:
 
 ```bash
-streamlit run apps/streamlit/app.py   # self-contained, works without API server
-# optional React: cd frontend && npm install && npm run dev   # needs API on :8000
+pip install -r requirements.txt
+cp .env.example .env            # set LLM_MODEL to an Ollama model you have pulled
+python -m src.ingestion.pipeline --pdf-dir pdf --out data/canonical   # or use pre-built data/canonical/
+streamlit run apps/streamlit/app.py       # → http://localhost:8501
+```
+
+No Ollama running? Answers fall back to extractive, fully-cited passages. Cloud models
+(OpenAI GPT, Gemini, Opencode/Cloud…) work via the provider picker + session-only API key.
+
+> **Live demo clip:** record your own with `streamlit run apps/streamlit/app.py` then
+> `npx playwright screenshot http://localhost:8501 docs/images/demo-chat.png --viewport-size=1440,900`.
+
+Run the UI (one supported chat UI: Streamlit; the React/Next app in `frontend/` is experimental/legacy and not supported):
+
+```bash
+streamlit run apps/streamlit/app.py   # supported product chat UI (self-contained)
+# Experimental (not supported, no feature parity): cd frontend && npm install && npm run dev
 ```
 
 ## Quickstart
@@ -136,8 +155,7 @@ Streamlit + Ollama. Phase 2 adds OpenSearch; Phase 3 adds Neo4j/graph + Qdrant m
 |---|---|
 | `apps/api/main.py` | FastAPI: legacy `/query /ingest /evaluate` + chat contract `/api/conversations /api/chat /api/chat/stream /api/chat/stop /api/documents /api/sources /api/feedback /api/models /api/releases /api/modules` |
 | `apps/streamlit/app.py` | Chatbox UI: conversation sidebar (new/search/rename/delete), chat history, streaming, regenerate/edit/stop, clarification chips, citation cards, evidence/trace/graph tabs, upload, export |
-| `frontend/` | React/Next.js skeleton (same `/api/` contract, SSE streaming, zustand settings) — `full` Compose profile |
-| `src/ingestion/` | `pipeline.py` (+tables/figures stores), `parsers.py` (Docling/PyMuPDF/pypdf adapters + quality routing), `pdf_extract.py`, `chunking.py`, `metadata.py`, `parser_adapter.py` + `processors.py` (merged multimodal adapters) |
+| `frontend/` | React/Next.js skeleton (experimental/legacy, not supported; same `/api/` contract, SSE streaming, zustand settings) — `full` Compose profile || `src/ingestion/` | `pipeline.py` (+tables/figures stores), `parsers.py` (Docling/PyMuPDF/pypdf adapters + quality routing), `pdf_extract.py`, `chunking.py`, `metadata.py`, `parser_adapter.py` + `processors.py` (merged multimodal adapters) |
 | `src/schema/` | `documents.py`, `queries.py`, `graph.py` (+confidence/is_inferred), `multimodal.py` (MultimodalEvidence), `canonical.py` + `multimodal_graph.py` (merged multimodal model) |
 | `src/retrieval/` | `query_understanding.py`, `clarify.py` (slot-fill), `modalities.py` (req/API/ECUC/table/figure), `fusion.py`, `reranking.py`, `context.py`, `pipeline.py`, `graph.py`, `planner.py` + `modality_fusion.py` + `context_rules.py` (merged) |
 | `src/generation/` | `providers.py` (Ollama + OpenAI-compat cloud, streaming), `prompts.py` (per-mode formats), `answer.py`, `citations.py`, `verification.py`, `routing.py` (merged multimodal routing) |

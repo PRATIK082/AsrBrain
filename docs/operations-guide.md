@@ -41,6 +41,7 @@ Chunk IDs are stable across versions, so switching needs no re-index — restart
 
 - `GET /health` → `{status, llm, backend}`. Every retrieval stage logs via
   `src/observability/logging.py` (`log_stage`). Docker healthchecks hit `/health`.
+- Detailed local setup for tracing/metrics: `docs/operations/OBSERVABILITY.md`.
 - Volumes: `qdrant_vol, pg_vol, os_vol, neo4j_vol, canonical_vol, ollama_vol`. Backup
   `data/canonical/` + `data/indexes/`; PDFs live outside images.
 

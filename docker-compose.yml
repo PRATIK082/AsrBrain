@@ -35,6 +35,7 @@ services:
     restart: unless-stopped
     profiles: ["minimal", "standard", "full"]
 
+  # experimental/legacy UI (not supported; Streamlit is the single supported chat UI).
   frontend:
     build:
       context: .

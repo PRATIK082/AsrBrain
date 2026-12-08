@@ -6,8 +6,8 @@ from ..generation.verification import verify, confidence_score, abstain_message
 from ..generation.citations import citation_block
 
 
-def answer_query(pipe: RetrievalPipeline, query: str) -> dict:
-    ret = pipe.retrieve(query)
+def answer_query(pipe: RetrievalPipeline, query: str, allowed_doc_ids=None) -> dict:
+    ret = pipe.retrieve(query, allowed_doc_ids=allowed_doc_ids)
     plan, evidence = ret["plan"], ret["evidence"]
     comparison = plan.get("release_mode") == "comparison"
     # one controlled retry: broaden to context chunks if atomic evidence is thin

@@ -77,19 +77,27 @@ class ChatStore:
         return {"id": cid, "title": title, "owner_user_id": owner_user_id,
                 "workspace_id": workspace_id}
 
-    def list(self, include_archived: bool = False) -> list[dict]:
+    def list(self, include_archived: bool = False, owner_user_id: str | None = None) -> list[dict]:
         c = _conn(self.path)
-        q = "SELECT id, title, created_at, updated_at, archived FROM conversations"
+        where = []
+        params: list = []
         if not include_archived:
-            q += " WHERE archived = 0"
-        rows = [{"id": r[0], "title": r[1], "created_at": r[2], "updated_at": r[3], "archived": r[4]}
-                for r in c.execute(q + " ORDER BY updated_at DESC").fetchall()]
+            where.append("archived = 0")
+        if owner_user_id is not None:
+            where.append("(owner_user_id IS NULL OR owner_user_id = ?)")
+            params.append(owner_user_id)
+        q = "SELECT id, title, created_at, updated_at, archived, owner_user_id, workspace_id FROM conversations"
+        if where:
+            q += " WHERE " + " AND ".join(where)
+        rows = [{"id": r[0], "title": r[1], "created_at": r[2], "updated_at": r[3],
+                 "archived": r[4], "owner_user_id": r[5], "workspace_id": r[6]}
+                for r in c.execute(q + " ORDER BY updated_at DESC", params).fetchall()]
         c.close()
         return rows
 
     def get(self, cid: str) -> dict | None:
         c = _conn(self.path)
-        r = c.execute("SELECT id, title, slots_json, archived FROM conversations WHERE id = ?", (cid,)).fetchone()
+        r = c.execute("SELECT id, title, slots_json, archived, owner_user_id, workspace_id FROM conversations WHERE id = ?", (cid,)).fetchone()
         if not r:
             c.close()
             return None
@@ -97,7 +105,7 @@ class ChatStore:
                 for m in c.execute("SELECT role, content, meta_json FROM messages WHERE conversation_id = ? ORDER BY created_at", (cid,)).fetchall()]
         c.close()
         return {"id": r[0], "title": r[1], "slots": json.loads(r[2] or "{}"),
-                "archived": r[3], "messages": msgs}
+                "archived": r[3], "owner_user_id": r[4], "workspace_id": r[5], "messages": msgs}
 
     def patch(self, cid: str, title: str | None = None, archived: bool | None = None) -> bool:
         c = _conn(self.path)

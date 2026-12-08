@@ -1,4 +1,7 @@
 "use client";
+// DEPRECATION BANNER: This React/Next frontend is EXPERIMENTAL/LEGACY and is NOT the
+// supported chat UI. Streamlit (apps/streamlit/app.py) is the single supported chat UI.
+// Do not add duplicate feature work here; see ADR-0004.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { CodeFinding, DiffItem } from "../lib/types";
