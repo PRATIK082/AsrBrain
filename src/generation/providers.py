@@ -7,7 +7,10 @@ Supports streaming (SSE-style token events) and non-streaming drafts.
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterator
+from urllib.parse import urlparse
 import httpx
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
 
 @dataclass
@@ -27,8 +30,55 @@ def list_ollama_models(base_url: str = "http://127.0.0.1:11434") -> list[str]:
         return []
 
 
-def complete(prompt: str, spec: ProviderSpec) -> tuple[str, str]:
+def is_local_provider(spec: ProviderSpec) -> bool:
+    kind = getattr(spec, "kind", "") or ""
+    if kind == "ollama":
+        return True
+    try:
+        host = (urlparse(getattr(spec, "base_url", "") or "").hostname or "").lower()
+    except Exception:
+        host = ""
+    if host in LOCAL_HOSTS:
+        return True
+    if host.endswith(".local") or host.endswith(".localhost"):
+        return True
+    return False
+
+
+def _security_context_from(kwargs: dict):
+    for key in ("ctx", "security_context", "context", "security_ctx", "securityContext"):
+        val = kwargs.get(key)
+        if val is not None:
+            return val
+    return None
+
+
+def enforce_local_provider(spec: ProviderSpec, ctx=None, **kwargs) -> None:
+    if ctx is None:
+        ctx = _security_context_from(kwargs)
+    from ..config.settings import settings as _settings
+    try:
+        strict = bool(getattr(_settings, "strict_local_only", True))
+    except Exception:
+        strict = True
+    cloud_policy = getattr(ctx, "cloud_policy", None) if ctx is not None else None
+    allowed = getattr(ctx, "allowed_model_providers", None) if ctx is not None else None
+    kind = getattr(spec, "kind", "") or ""
+    if allowed is not None and kind not in (allowed or []):
+        raise PermissionError(f"provider kind '{kind}' not allowed by security context")
+    local = is_local_provider(spec)
+    if (strict or cloud_policy == "local_only") and not local:
+        raise PermissionError("local-only policy blocks non-local provider")
+
+
+def complete(prompt: str, spec: ProviderSpec, ctx=None, **kwargs) -> tuple[str, str]:
     """Returns (draft, note). Falls back to '' on any error (caller uses extractive fallback)."""
+    if ctx is None:
+        ctx = _security_context_from(kwargs)
+    try:
+        enforce_local_provider(spec, ctx=ctx)
+    except Exception as e:
+        return "", str(e)
     from ..config.settings import settings as _s
     num_predict = _s.llm_num_predict
     try:
@@ -56,8 +106,11 @@ def complete(prompt: str, spec: ProviderSpec) -> tuple[str, str]:
         return "", str(e)[:200]
 
 
-def stream(prompt: str, spec: ProviderSpec) -> Iterator[str]:
+def stream(prompt: str, spec: ProviderSpec, ctx=None, **kwargs) -> Iterator[str]:
     """Yield token strings. Ollama: stream:true NDJSON; OpenAI-compat: SSE data: lines."""
+    if ctx is None:
+        ctx = _security_context_from(kwargs)
+    enforce_local_provider(spec, ctx=ctx)
     from ..config.settings import settings as _s
     num_predict = _s.llm_num_predict
     try:

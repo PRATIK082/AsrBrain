@@ -270,7 +270,7 @@ def admin_purge(body: dict, request: Request):
 
 
 @app.post("/query")
-def query(req: QueryRequest):
+def query(req: QueryRequest, request: Request):
     q = req.query
     if req.release:
         q += f" {req.release}"
@@ -278,7 +278,15 @@ def query(req: QueryRequest):
         q += f" {req.platform}"
     if req.module:
         q += f" {req.module}"
-    return answer_query(get_pipe(), q)
+    allowed_docs = _allowed_docs_for(request)
+    uid = _current_user(request)
+    if uid:
+        conn = _canonical_conn()
+        try:
+            log_audit(conn, None, uid, "retrieval", "query", None, {"query": q[:120]})
+        finally:
+            conn.close()
+    return answer_query(get_pipe(), q, allowed_doc_ids=allowed_docs)
 
 
 @app.post("/ingest")
@@ -367,6 +375,28 @@ def _require_workspace(conn, user_id: str, workspace_id: str, permission: str) -
     if not has_permission(role, permission):
         raise HTTPException(403, "permission denied")
     return role
+
+
+def _conversation_access(cid: str, request: Request, permission: str = "conversation.read") -> dict:
+    conv = _store.get(cid)
+    if not conv:
+        raise HTTPException(404, "conversation not found")
+    uid = _current_user(request)
+    owner = conv.get("owner_user_id")
+    if uid and owner and owner != uid:
+        raise HTTPException(403, "access denied")
+    ws = conv.get("workspace_id")
+    if uid and ws:
+        conn = _canonical_conn()
+        try:
+            role = get_membership(conn, uid, ws)
+            if not role:
+                raise HTTPException(403, "access denied")
+            if not has_permission(role, permission):
+                raise HTTPException(403, "permission denied")
+        finally:
+            conn.close()
+    return conv
 
 
 @app.post("/api/auth/bootstrap")
@@ -613,12 +643,15 @@ def delete_provider_endpoint(provider_id: str, request: Request):
 
 @app.post("/api/providers/{provider_id}/test")
 def test_provider_endpoint(provider_id: str, request: Request):
+    uid = _require_user(request)
     conn = _canonical_conn()
     try:
         p = get_provider(conn, provider_id)
         if not p:
             raise HTTPException(404, "provider not found")
-        return test_connection(p)
+        res = test_connection(p)
+        log_audit(conn, p.get("workspace_id"), uid, "provider.test", "provider", provider_id)
+        return res
     finally:
         conn.close()
 
@@ -792,37 +825,59 @@ def api_conv_create(body: ConversationCreate, request: Request):
 
 
 @app.get("/api/conversations")
-def api_conv_list():
-    return _store.list()
+def api_conv_list(request: Request):
+    uid = _current_user(request)
+    return _store.list(owner_user_id=uid)
 
 
 @app.get("/api/conversations/{cid}")
-def api_conv_get(cid: str):
-    conv = _store.get(cid)
-    if not conv:
-        raise HTTPException(404, "conversation not found")
-    return conv
+def api_conv_get(cid: str, request: Request):
+    return _conversation_access(cid, request, "conversation.read")
 
 
 @app.patch("/api/conversations/{cid}")
-def api_conv_patch(cid: str, body: ConversationPatch):
+def api_conv_patch(cid: str, body: ConversationPatch, request: Request):
+    _conversation_access(cid, request, "conversation.update" if False else "conversation.read")
     if not _store.patch(cid, body.title, body.archived):
         raise HTTPException(404, "conversation not found")
+    uid = _current_user(request)
+    if uid:
+        conn = _canonical_conn()
+        try:
+            log_audit(conn, None, uid, "conversation.update", "conversation", cid)
+        finally:
+            conn.close()
     return {"ok": True}
 
 
 @app.delete("/api/conversations/{cid}")
-def api_conv_delete(cid: str):
+def api_conv_delete(cid: str, request: Request):
+    _conversation_access(cid, request, "conversation.read")
     if not _store.delete(cid):
         raise HTTPException(404, "conversation not found")
+    uid = _current_user(request)
+    if uid:
+        conn = _canonical_conn()
+        try:
+            log_audit(conn, None, uid, "conversation.delete", "conversation", cid)
+        finally:
+            conn.close()
     return {"ok": True}
 
 
 @app.get("/api/conversations/{cid}/export")
-def api_conv_export(cid: str):
+def api_conv_export(cid: str, request: Request):
+    _conversation_access(cid, request, "conversation.read")
     bundle = _store.export_bundle(cid)
     if not bundle:
         raise HTTPException(404, "conversation not found")
+    uid = _current_user(request)
+    if uid:
+        conn = _canonical_conn()
+        try:
+            log_audit(conn, None, uid, "conversation.export", "conversation", cid)
+        finally:
+            conn.close()
     return bundle
 
 
@@ -836,10 +891,20 @@ def api_conv_import(bundle: dict):
 
 @app.post("/api/chat")
 def api_chat(req: ChatRequest, request: Request):
+    if req.conversation_id:
+        _conversation_access(req.conversation_id, request, "conversation.read")
     cid = req.conversation_id or _store.create().get("id")
     if req.conversation_id and not _store.get(cid):
         raise HTTPException(404, "conversation not found")
     allowed_docs = _allowed_docs_for(request)
+    uid = _current_user(request)
+    if uid:
+        conn = _canonical_conn()
+        try:
+            log_audit(conn, None, uid, "retrieval", "conversation", cid,
+                      {"query": (req.message or "")[:120]})
+        finally:
+            conn.close()
     _store.merge_slots(cid, releases=req.release_filter, platforms=req.platform_filter,
                        modules=req.module_filter)
     slots = _store.get_slots(cid) | _slots_from_req(req)
@@ -879,8 +944,18 @@ def api_chat(req: ChatRequest, request: Request):
 
 @app.post("/api/chat/stream")
 def api_chat_stream(req: ChatRequest, request: Request):
+    if req.conversation_id:
+        _conversation_access(req.conversation_id, request, "conversation.read")
     cid = req.conversation_id or _store.create().get("id")
     allowed_docs = _allowed_docs_for(request)
+    uid = _current_user(request)
+    if uid:
+        conn = _canonical_conn()
+        try:
+            log_audit(conn, None, uid, "retrieval", "conversation", cid,
+                      {"query": (req.message or "")[:120], "stream": True})
+        finally:
+            conn.close()
     _store.merge_slots(cid, releases=req.release_filter, platforms=req.platform_filter,
                        modules=req.module_filter)
     slots = _store.get_slots(cid) | _slots_from_req(req)
@@ -981,6 +1056,11 @@ def api_doc_preview(doc_id: str, request: Request):
             allowed = _allowed_docs_for(request)
             if allowed is not None and doc_id not in (allowed or set()):
                 raise HTTPException(403, "access denied")
+            conn2 = _canonical_conn()
+            try:
+                log_audit(conn2, None, uid, "document.preview", "document", doc_id)
+            finally:
+                conn2.close()
     finally:
         conn.close()
     if not source_pdf:
@@ -1008,6 +1088,11 @@ def api_evidence_get(evidence_id: str, request: Request):
         allowed = _allowed_docs_for(request)
         if allowed is not None and chunk.get("document_id") not in (allowed or set()):
             raise HTTPException(403, "access denied")
+        conn = _canonical_conn()
+        try:
+            log_audit(conn, None, uid, "evidence.read", "evidence", evidence_id)
+        finally:
+            conn.close()
     return normalize_evidence(chunk)
 
 
