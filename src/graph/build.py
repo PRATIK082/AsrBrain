@@ -27,7 +27,40 @@ from ..ingestion.migrations import close_run, content_hash, migrate, new_run
 
 NODE_TYPES = {"document", "module", "requirement", "api", "ecuc",
               "swc", "port", "interface", "runnable", "connector",
-              "table", "figure", "artifact"}
+              "table", "figure", "artifact",
+              # ontology v1 / master prompt section 5
+              "standard", "release", "section", "spec_item", "config_param",
+              "arxml_element", "signal", "pdu", "source_file", "function",
+              "safety_goal", "asil", "test_case", "test_run", "test_result",
+              "defect", "baseline",
+              # multimodal
+              "platform", "chapter", "subsection", "ecuc_parameter", "image",
+              "diagram", "equation", "error_code", "state", "event",
+              # arxml projection (CamelCase, as emitted by graph_export)
+              "ArxmlArtifact", "Composition", "SoftwareComponent", "Port",
+              "PortInterface", "Runnable", "EcucParameter", "ArxmlElement",
+              "SWC", "Signal", "PDU", "SourceFile", "Function", "Requirement",
+              "Module", "API", "ConfigParam", "Document", "Release", "Standard",
+              "Section", "SpecItem", "SafetyGoal", "TestCase", "TestRun",
+              "TestResult", "Defect", "Baseline", "Artifact", "Connector"}
+
+EDGE_TYPES = {"contains", "references", "satisfies", "CONTAINS", "HAS_PORT",
+              "REFERENCES_INTERFACE", "ASSEMBLY_CONNECTS", "DELEGATES_TO",
+              # ontology v1
+              "part_of", "PART_OF", "defines", "DEFINES", "depends_on",
+              "DEPENDS_ON", "configures", "CONFIGURES", "calls", "CALLS",
+              "implements", "IMPLEMENTS", "derives_from", "DERIVES_FROM",
+              "verified_by", "VERIFIED_BY", "result_of", "RESULT_OF",
+              "fails_on", "FAILS_ON", "affects", "AFFECTS", "supersedes",
+              "SUPERSEDES", "conflicts_with", "CONFLICTS_WITH",
+              # multimodal / existing
+              "belongs_to", "available_in", "defined_in", "interacts_with",
+              "routes_through", "configured_by", "has_table", "has_image",
+              "has_diagram", "explains", "precedes", "transitions_to",
+              "differs_from", "supported_by", "co_mentioned", "implements"}
+RELATION_TYPES = EDGE_TYPES
+RELATIONS = EDGE_TYPES
+EDGES = EDGE_TYPES
 
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+")
 _WORDS = re.compile(r"[A-Za-z0-9_]+")

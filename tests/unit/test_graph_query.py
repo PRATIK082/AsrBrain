@@ -60,3 +60,47 @@ def test_unknown_identifier_returns_empty(tmp_path):
 def test_neighbors_depth(tmp_path):
     nb = neighbors(_db(tmp_path), "api:CanIf_Init", depth=1)
     assert "requirement:SWS_CANIF_00072" in {n["node_id"] for n in nb["nodes"]}
+
+
+def test_trace_q1_apis_satisfy_requirement(tmp_path):
+    out = trace_question(_db(tmp_path), "Which APIs satisfy SWS_CANIF_00072?")
+    assert "api:CanIf_Init" in out["node_ids"]
+    assert out["chunk_ids"] == ["c1"]
+
+
+def test_trace_q2_requirements_for_api(tmp_path):
+    out = trace_question(_db(tmp_path), "Which requirements does CanIf_Init satisfy?")
+    assert "requirement:SWS_CANIF_00072" in out["node_ids"]
+    assert "api:CanIf_Init" in out["node_ids"]
+
+
+def test_trace_q3_requirements_referenced(tmp_path):
+    out = trace_question(_db(tmp_path), "Which requirements does SWS_CANIF_00072 reference?")
+    assert "requirement:SWS_CANIF_00073" in out["node_ids"]
+    assert out["chunk_ids"] == ["c2"]
+
+
+def test_trace_q4_neighborhood_api(tmp_path):
+    out = trace_question(_db(tmp_path), "What connects to CanIf_Init?")
+    assert "requirement:SWS_CANIF_00072" in out["node_ids"]
+
+
+def test_trace_q5_neighborhood_requirement(tmp_path):
+    out = trace_question(_db(tmp_path), "What connects to SWS_CANIF_00072?")
+    assert "api:CanIf_Init" in out["node_ids"] or "requirement:SWS_CANIF_00073" in out["node_ids"]
+
+
+def test_templated_query_allowlist(tmp_path):
+    from src.graph.query import run_query, list_queries, QUERY_TEMPLATES
+    db = _db(tmp_path)
+    assert "neighbors" in list_queries()
+    # allowed template executes
+    out = run_query("neighbors", db, node_id="api:CanIf_Init", depth=1)
+    assert "nodes" in out
+    # free-form / unknown template is rejected
+    try:
+        run_query("DROP TABLE graph_nodes", db)
+        assert False, "unknown template must be rejected"
+    except ValueError:
+        pass
+    assert isinstance(QUERY_TEMPLATES["neighbors"], str)
