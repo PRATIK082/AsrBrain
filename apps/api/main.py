@@ -15,6 +15,12 @@ import time
 import uuid
 import logging
 from fastapi import FastAPI, HTTPException, UploadFile, File, Request, Response
+
+from src.observability.context import set_request_id
+from src.observability.logging import get_logger, configure_logging, log_stage
+from src.observability.tracing import (configure_tracing, span, record_request,
+                                       record_latency, get_tracer)
+from src.observability.metrics import METRICS as _METRICS
 from fastapi.responses import StreamingResponse, FileResponse
 from pydantic import BaseModel
 from src.config.settings import settings
@@ -46,10 +52,14 @@ from src.evaluation.datasets import write_seed
 
 app = FastAPI(title="AsrBrain API")
 
+configure_logging()
+configure_tracing()
+
 
 @app.middleware("http")
 async def _observability_middleware(request: Request, call_next):
     rid = request.headers.get("x-request-id") or str(uuid.uuid4())
+    set_request_id(rid)
     start = time.time()
     # Simple per-client rate limit
     client = request.client.host if request.client else "unknown"
@@ -61,24 +71,31 @@ async def _observability_middleware(request: Request, call_next):
         return JSONResponse({"detail": "rate limit exceeded"}, status_code=429,
                             headers={"X-Request-ID": rid})
     bucket.append(now)
-    response = await call_next(request)
+    with span("http.request", attributes={"http.method": request.method,
+                                         "http.target": request.url.path,
+                                         "request.id": rid}):
+        response = await call_next(request)
     dur_ms = round((time.time() - start) * 1000, 1)
     response.headers["X-Request-ID"] = rid
-    _METRICS["requests"] += 1
-    _METRICS["latency_ms_sum"] += dur_ms
+    _METRICS["requests"] = _METRICS.get("requests", 0) + 1
+    _METRICS["latency_ms_sum"] = _METRICS.get("latency_ms_sum", 0.0) + dur_ms
     if response.status_code >= 400:
-        _METRICS["errors"] += 1
-    _logger.info("%s %s %s %sms rid=%s", request.method, request.url.path,
-                 response.status_code, dur_ms, rid)
+        _METRICS["errors"] = _METRICS.get("errors", 0) + 1
+    record_request(request_id=rid, status_code=response.status_code, duration_ms=dur_ms,
+                   method=request.method, path=request.url.path)
+    record_latency("http_request", dur_ms, request_id=rid,
+                   attributes={"method": request.method, "path": request.url.path})
+    log_stage(_logger, "http_request", request_id=rid, method=request.method,
+              path=request.url.path, status_code=response.status_code, duration_ms=dur_ms)
     return response
 
 _pipe: RetrievalPipeline | None = None
 _store = ChatStore()
 _cancel: dict[str, bool] = {}
-_logger = logging.getLogger("asrbrain.api")
+_logger = get_logger("asrbrain.api")
 _RATE_BUCKETS: dict[str, list[float]] = {}
 _RATE_LIMIT = int(os.environ.get("ASRBRAIN_RATE_LIMIT_PER_MIN", "120"))
-_METRICS: dict[str, float] = {"requests": 0, "errors": 0, "latency_ms_sum": 0.0}
+# _METRICS is imported from src.observability.metrics (shared)
 
 
 def _canonical_conn():

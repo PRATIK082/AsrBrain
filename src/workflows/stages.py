@@ -7,6 +7,15 @@ from __future__ import annotations
 from typing import Iterator
 from ..retrieval.pipeline import RetrievalPipeline
 from ..retrieval.clarify import missing_slots, clarification_question
+
+try:  # observability is optional
+    from ..observability.tracing import span as _obs_span, record_latency as _obs_record_latency
+    from ..observability.logging import get_logger as _obs_get_logger, log_stage as _obs_log_stage
+except Exception:  # pragma: no cover
+    _obs_span = None
+    _obs_record_latency = None
+    _obs_get_logger = None
+    _obs_log_stage = None
 from ..generation.answer import generate as _generate, extractive_fallback
 from ..generation.providers import ProviderSpec, stream as _stream_tokens
 from ..generation.prompts import build_prompt
@@ -82,8 +91,28 @@ def run_staged(pipe: RetrievalPipeline, query: str, spec: ProviderSpec | None = 
            "plan": plan}
     if cancel.get("stop"):
         return
-    ret = pipe.retrieve(query, top_k_final=top_k or 0, plan=plan_obj,
-                        allowed_doc_ids=allowed_doc_ids)
+    import time as _obs_time
+    _ret_start = _obs_time.perf_counter()
+    if _obs_span is not None:
+        with _obs_span("retrieval", attributes={"query": str(query)[:120]}):
+            ret = pipe.retrieve(query, top_k_final=top_k or 0, plan=plan_obj,
+                                allowed_doc_ids=allowed_doc_ids)
+    else:
+        ret = pipe.retrieve(query, top_k_final=top_k or 0, plan=plan_obj,
+                            allowed_doc_ids=allowed_doc_ids)
+    _ret_ms = (_obs_time.perf_counter() - _ret_start) * 1000.0
+    if _obs_record_latency is not None:
+        try:
+            _obs_record_latency("retrieval", _ret_ms)
+        except Exception:
+            pass
+    if _obs_log_stage is not None:
+        try:
+            _logger = _obs_get_logger("asrbrain.workflow") if _obs_get_logger else None
+            _obs_log_stage(_logger, "retrieval", candidates=len(ret.get("evidence", [])),
+                           retrieval_score=ret.get("retrieval_score"), latency_ms=round(_ret_ms, 1))
+        except Exception:
+            pass
     plan = ret["plan"]
     evidence = ret["evidence"]
     for branch in ("text_retrieval", "table_retrieval", "graph_retrieval", "fusion_rerank",
@@ -105,7 +134,27 @@ def run_staged(pipe: RetrievalPipeline, query: str, spec: ProviderSpec | None = 
                "relevance": c.get("rerank_score", 0.0), "label": f"E{i}"}
     yield {"event": "status", "stage": "answer_drafting", "message": "Drafting cited answer"}
     comparison = plan.get("release_mode") == "comparison"
-    gen = _generate(display_query, evidence, comparison, spec, intent=plan.get("intent", ""))
+    import time as _t
+    _gen_start = _t.perf_counter()
+    if _obs_span is not None:
+        with _obs_span("generation", attributes={"intent": str(plan.get("intent", ""))[:60],
+                                                "evidence": len(evidence)}):
+            gen = _generate(display_query, evidence, comparison, spec, intent=plan.get("intent", ""))
+    else:
+        gen = _generate(display_query, evidence, comparison, spec, intent=plan.get("intent", ""))
+    _gen_ms = (_t.perf_counter() - _gen_start) * 1000.0
+    if _obs_record_latency is not None:
+        try:
+            _obs_record_latency("generation", _gen_ms)
+        except Exception:
+            pass
+    if _obs_log_stage is not None:
+        try:
+            _logger = _obs_get_logger("asrbrain.workflow") if _obs_get_logger else None
+            _obs_log_stage(_logger, "generation", llm=gen.get("llm", "?"),
+                           latency_ms=round(_gen_ms, 1))
+        except Exception:
+            pass
     draft = gen["draft"]
     # stream draft tokens (real provider stream when available, else chunked replay)
     if spec is not None:
