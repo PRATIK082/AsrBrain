@@ -1,0 +1,34 @@
+# Project State — AsrBrain
+
+**Date:** 2026-12-08  
+**Branch:** `feature/advanced-enterprise` (tracked to origin)  
+**HEAD (local):** see `git log -1 --oneline`
+
+## Current verified state
+
+- Python: 3.14.3 (local).
+- Existing baseline (from recent work on this branch): Slices 1–5 implemented (auth/workspaces/collections, evidence/preview contract, model provider registry, pipeline config versioning, bounded reasoning/multi-hop/conflict detection), Mermaid rendering fixes, self-context/feature catalog, deployment profiles, OIDC provider integration, embedding benchmark runner, ASIL-aware filtering.
+- Eval fixture baseline (Phase 1 measurement, synthetic fixture; no AUTOSAR PDF/LLM): 313 cases (255 train / 58 holdout), context_recall=0.5543, hit_rate=0.9273, latency_p95_s=0.015s, failures={gold_evidence_not_retrieved:14, no_evidence_retrieved:2, ok:297}. Gate: PASSED (`reports/evaluation/fixture/gate.json`).
+
+## Active decisions
+
+- ADR-0001: base branch/selective cherry-pick.
+- ADR-0002: local embeddings/Qdrant (proposed).
+- ADR-0003: auth password hashing.
+- ADR-0004 (proposed): single supported chat UI framework = Streamlit; FastAPI is backend; React/Next frontend is experimental/legacy until approved parity migration.
+
+## Known gaps / next actions (plan-aligned)
+
+1. Phase 1: record full golden-set baseline (retrieval + full LLM mode as appropriate), per-category scores, 20 worst failures, expert-review CSV; wire CI eval gate.
+2. Chat unification: keep one supported chat UI (Streamlit), migrate/remove duplicate frontend only after approved parity plan.
+3. Phase 2-6: missing ingestion adapters (DBC/LDF/FIBEX/A2L/tree-sitter/ReqIF/test artifacts), graph ontology/templated queries, agent tools with human approval queue, release diff/supersession.
+4. Phase 7: UI redesign + evidence drawer + Playwright e2e + WCAG AA audit.
+5. Phase 8: hardening/release (RBAC hardening, observability, SAFETY_NOTE review, reproducible full stack, licence review).
+
+## Validation evidence (this session)
+
+- `python -m src.evaluation.fixture --out data/canonical/fixture.db` (pass)
+- `python -m src.indexing.build --canonical data/canonical/fixture.db --out data/indexes/fixture` (pass)
+- `python -m src.evaluation.build --canonical data/canonical/fixture.db --golden data/benchmarks/fixture_golden.jsonl --split data/benchmarks/fixture_holdout.json --review reports/evaluation/fixture_review.csv` (pass)
+- `python -m src.evaluation.cli run --golden data/benchmarks/fixture_golden.jsonl --split data/benchmarks/fixture_holdout.json --canonical data/canonical/fixture.db --index data/indexes/fixture --out reports/evaluation/fixture --mode retrieval --label ci-fixture` (pass)
+- `python -m src.evaluation.gate --run reports/evaluation/fixture/latest.json --gate data/benchmarks/eval_gate_ci.json --report reports/evaluation/fixture/gate.json` (GATE PASSED)

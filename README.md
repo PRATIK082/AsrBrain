@@ -53,11 +53,11 @@ skeleton (`frontend/app/page.tsx`, same `/api/` SSE contract) share one look:
 3. Reference them here:
    `![Chat](docs/images/chatbox-chat.png)` etc.
 
-Run the UI:
+Run the UI (single supported chat UI framework: Streamlit):
 
 ```bash
-streamlit run apps/streamlit/app.py   # self-contained, works without API server
-# optional React: cd frontend && npm install && npm run dev   # needs API on :8000
+streamlit run apps/streamlit/app.py   # supported product chat UI (self-contained)
+# Experimental (not supported, no feature parity): cd frontend && npm install && npm run dev
 ```
 
 ## Quickstart
