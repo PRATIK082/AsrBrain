@@ -1,7 +1,6 @@
 """Shared evidence contract for retrieval, API, and UI (Slice 2)."""
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
-from typing import Any
 
 
 @dataclass

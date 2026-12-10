@@ -73,9 +73,9 @@ def _capabilities() -> dict[str, bool]:
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
-    import os
+    from ..utils.env import env_bool
 
-    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+    return env_bool(name, default)
 
 
 def _feature_catalog() -> list[dict[str, Any]]:

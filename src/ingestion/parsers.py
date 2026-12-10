@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ..utils.env import env_bool
+
 FIGURE_CAP_RE = re.compile(r"^(Figure|Diagram|Equation)\s+([\d.\-]+)[:.\s]+(.{5,200})", re.I | re.M)
 TABLE_CAP_RE = re.compile(r"^(Table)\s+([\d.\-]+)[:.\s]+(.{5,200})", re.I | re.M)
 
@@ -145,14 +147,8 @@ def parser_quality_report(pages: list[ParsedPage], source_pdf: str, sha: str) ->
             "figures_detected": sum(len(p.figures) for p in pages),
             "flag_histogram": dict(flags),
             "quality_score": round(1.0 - len([p for p in pages if p.needs_review]) / max(1, len(pages)), 4)}
-import os as _os
-
-
 def _env_bool(name: str, default: bool = True) -> bool:
-    raw = _os.environ.get(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in ("1", "true", "yes", "on")
+    return env_bool(name, default)
 
 
 class CParser(BaseParser):

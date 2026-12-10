@@ -9,7 +9,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from .context import get_request_id
 

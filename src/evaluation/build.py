@@ -56,7 +56,7 @@ def build(canonical: str, golden_path: str, split_path: str, review_path: str,
     problems = validate(items)
     if problems:
         raise SystemExit("golden set failed validation:\n  " + "\n  ".join(problems[:20]))
-    n = write_golden(golden_path, items)
+    write_golden(golden_path, items)
     manifest = save_split(split_path, items, golden_path)
     drift = verify_split(load_golden(golden_path), manifest, golden_path)
     sample = expert_review_sample(items, size=review_size, seed=seed)
