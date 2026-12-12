@@ -1,5 +1,4 @@
 """Project sources: local folder ingest with scoping + retrieval grounding."""
-import json
 import os
 import sqlite3
 

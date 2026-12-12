@@ -25,8 +25,6 @@ import os
 import time
 from collections import defaultdict
 
-from ..config.settings import settings
-from ..generation.answer import generate as _generate
 from ..generation.providers import ProviderSpec
 from ..indexing.hybrid import HybridIndex, load_chunks
 from ..retrieval.pipeline import RetrievalPipeline

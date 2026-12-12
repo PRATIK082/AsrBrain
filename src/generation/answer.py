@@ -3,8 +3,6 @@ from __future__ import annotations
 import re
 import time
 import httpx
-import sqlite3
-from pathlib import Path
 from ..config.settings import settings, TOKEN_CAPS
 from .prompts import build_prompt
 from .providers import ProviderSpec, complete as _provider_complete
@@ -80,22 +78,9 @@ def default_spec() -> ProviderSpec:
 
 def _record_usage(model: str, kind: str, start: float, prompt_chars: int) -> None:
     try:
-        import uuid, sqlite3, time
-        from datetime import datetime, timezone
-        conn = sqlite3.connect(settings.canonical_db)
-        conn.execute("INSERT INTO model_usage(usage_id,model,kind,latency_ms,prompt_chars,created_at) VALUES (?,?,?,?,?,?)",
-                     ("mu-" + uuid.uuid4().hex[:12], model, kind,
-                      round((time.time() - start) * 1000, 1), prompt_chars,
-                      datetime.now(timezone.utc).isoformat()))
-        conn.commit()
-        conn.close()
-    except Exception:
-        pass
-
-
-def _record_usage(model: str, kind: str, start: float, prompt_chars: int) -> None:
-    try:
-        import uuid, sqlite3, time
+        import sqlite3
+        import time
+        import uuid
         from datetime import datetime, timezone
         conn = sqlite3.connect(settings.canonical_db)
         conn.execute("INSERT INTO model_usage(usage_id,model,kind,latency_ms,prompt_chars,created_at) VALUES (?,?,?,?,?,?)",
@@ -110,7 +95,6 @@ def _record_usage(model: str, kind: str, start: float, prompt_chars: int) -> Non
 
 def generate(query: str, evidence: list[dict], comparison: bool = False,
              spec: ProviderSpec | None = None, intent: str = "") -> dict:
-    import time
     start = time.time()
     if spec is None:
         # legacy path: local Ollama default (keeps POST /query working unchanged)

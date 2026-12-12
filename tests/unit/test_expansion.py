@@ -72,7 +72,7 @@ def test_model_classifier_traffic_class_prose_is_config():
 
 
 def test_order_evidence_config_first_model_last():
-    from src.retrieval.context import is_model_structure, order_evidence
+    from src.retrieval.context import order_evidence
     model_text = ("Class CouplingPort Package M2::X Aggregated by CouplingElement "
                   "Base ARObject atp.recommendedPackage Note text here.")
     cfg = _ev("The host port shall be part of all EthIfSwitchPortGroups. ECUC- mapping.")

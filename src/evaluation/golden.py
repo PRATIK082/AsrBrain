@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import os
 import random
-from ..utils.hashing import sha256_file
 
 #: Fields every golden item must carry.
 REQUIRED_FIELDS = [

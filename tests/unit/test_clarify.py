@@ -3,7 +3,7 @@ from src.retrieval.query_understanding import parse
 
 
 def test_no_clarify_when_corpus_single_release():
-    p = parse("What is SOME/IP?")
+    parse("What is SOME/IP?")
     assert missing_slots({"releases": [], "platforms": []}, ["R24-11"], ["Foundation"]) == []
 
 

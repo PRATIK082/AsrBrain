@@ -3,13 +3,15 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from ..utils.env import env_bool
+
 
 def _get(name: str, default: str) -> str:
     return os.environ.get(name, default)
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
-    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+    return env_bool(name, default)
 
 
 def _load_token_caps() -> dict:
@@ -17,28 +19,17 @@ def _load_token_caps() -> dict:
     caps = {"concise": 400, "standard": 600, "detailed": 1200,
             "num_ctx": 8192, "eco": 4, "balanced": 8, "deep": 12}
     try:
-        import os as _os
-        root = _os.path.dirname(_os.path.dirname(_os.path.dirname(__file__)))
-        cfg = _os.path.join(root, "config", "generation.yaml")
-        if _os.path.exists(cfg):
-            cur: dict | None = None
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        cfg = os.path.join(root, "config", "generation.yaml")
+        if os.path.exists(cfg):
             with open(cfg, encoding="utf-8") as f:
                 for line in f:
-                    s = line.strip()
-                    if s.startswith("concise:"):
-                        caps["concise"] = int(s.split(":")[1].split("#")[0])
-                    elif s.startswith("standard:"):
-                        caps["standard"] = int(s.split(":")[1].split("#")[0])
-                    elif s.startswith("detailed:"):
-                        caps["detailed"] = int(s.split(":")[1].split("#")[0])
-                    elif s.startswith("num_ctx:"):
-                        caps["num_ctx"] = int(s.split(":")[1].split("#")[0])
-                    elif s.startswith("eco:"):
-                        caps["eco"] = int(s.split(":")[1].split("#")[0])
-                    elif s.startswith("balanced:"):
-                        caps["balanced"] = int(s.split(":")[1].split("#")[0])
-                    elif s.startswith("deep:"):
-                        caps["deep"] = int(s.split(":")[1].split("#")[0])
+                    key, _, value = line.strip().partition(":")
+                    if key in caps:
+                        try:
+                            caps[key] = int(value.split("#")[0])
+                        except ValueError:
+                            continue
     except Exception:
         pass
     return caps
