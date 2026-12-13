@@ -1,11 +1,12 @@
 {
   "counts": {
-    "holdout": 68,
-    "train": 282
+    "holdout": 69,
+    "train": 286
   },
   "golden_path": "data/benchmarks/autosar_golden_v2.jsonl",
-  "golden_sha256": "1fb28fc265ef1c94e6fad95f23fc7bb10f7ecac9f9d497746bb07e85a0fa17f4",
+  "golden_sha256": "8307bb9452f579e27ad44ff4406a772232ef6342f8a6896a28248b4ba2731edb",
   "holdout": [
+    "cfg-eth-switch-005",
     "q-A-0046",
     "q-A-0047",
     "q-A-0054",
@@ -79,6 +80,10 @@
   "note": "Hold-out is scored for reporting only. Never tune a change on it.",
   "salt": "asrbrain-holdout-2026",
   "train": [
+    "cfg-eth-switch-001",
+    "cfg-eth-switch-002",
+    "cfg-eth-switch-003",
+    "cfg-eth-switch-004",
     "q-A-0041",
     "q-A-0042",
     "q-A-0043",
