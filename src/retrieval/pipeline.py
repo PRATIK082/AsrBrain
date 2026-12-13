@@ -23,6 +23,7 @@ import numpy as np
 from ..config.settings import settings
 from ..indexing.hybrid import HybridIndex
 from ..schema.queries import QueryPlan
+from ..system.context import get_workspace_id
 from .context import compress, order_evidence, parent_expand
 from .flags import RetrievalFlags, default_flags
 from .fusion import normalise_scores, rrf, weighted_fusion
@@ -32,6 +33,25 @@ from .query_understanding import parse
 from .reranking import rerank
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
+
+
+def _chunk_workspace(chunk: dict) -> str:
+    """Workspace of a chunk; rows written before workspace scoping belong to the default."""
+    return chunk.get("workspace_id") or settings.default_workspace
+
+
+def _scoped_graph(canonical_db: str, evidence: list[dict],
+                  workspace_id: str | None = None) -> list[dict]:
+    """Graph expansion constrained to one workspace (FR-019, T026).
+
+    ``graph.query.evidence_graph`` applies the graph workspace predicate to every
+    node/edge lookup; rows written before workspace scoping belong to the
+    deployment default (the same backward-compatibility rule as the predicate).
+    """
+    from ..graph.query import evidence_graph as _eg
+
+    return _eg(canonical_db, evidence,
+               workspace_id=workspace_id or get_workspace_id())
 
 
 class RetrievalPipeline:
@@ -126,10 +146,18 @@ class RetrievalPipeline:
 
     # ------------------------------------------------------------------ one release
     def _retrieve_release(self, release: str, queries: list[str], plan: QueryPlan,
-                          top_k_final: int, allowed_doc_ids: set | None = None) -> tuple[list[dict], dict]:
-        pool, filter_trace = apply_filters_ex(self.chunks, plan, release_override=release,
+                          top_k_final: int, allowed_doc_ids: set | None = None,
+                          workspace_id: str | None = None) -> tuple[list[dict], dict]:
+        # Workspace is a hard constraint on every channel (FR-019): the corpus
+        # handed to the metadata filter, and the by-id view used for candidate
+        # re-checks and parent expansion, contain this workspace's chunks only.
+        ws = workspace_id or get_workspace_id()
+        corpus = [c for c in self.chunks if _chunk_workspace(c) == ws]
+        by_id = {c["chunk_id"]: c for c in corpus}
+        pool, filter_trace = apply_filters_ex(corpus, plan, release_override=release,
                                                flags=self.flags,
                                                allowed_doc_ids=allowed_doc_ids)
+        filter_trace["workspace_id"] = ws
         pool_ids = {c["chunk_id"] for c in pool}
         dense_scores, bm25_scores = self._channel_scores(queries)
         fused = self._fuse(dense_scores, bm25_scores, plan)
@@ -145,7 +173,7 @@ class RetrievalPipeline:
             # against the pool. (A release-excluded chunk was leaking back in here.)
             if cid not in pool_ids:
                 continue
-            chunk = self.by_id.get(cid)
+            chunk = by_id.get(cid)
             if chunk is None:
                 continue
             cands.append({**chunk, "fused_score": round(float(score), 5),
@@ -153,7 +181,7 @@ class RetrievalPipeline:
 
         ranked = (rerank(queries[0], cands, top_n=settings.rerank_pool, flags=self.flags)
                   if self.flags.use_rerank else cands)
-        expanded = parent_expand(ranked, self.by_id) if self.flags.parent_expand else ranked
+        expanded = parent_expand(ranked, by_id) if self.flags.parent_expand else ranked
         final = expanded[:top_k_final]
         if self.flags.order_model_last:
             final = order_evidence(final)
@@ -166,7 +194,8 @@ class RetrievalPipeline:
 
     # ------------------------------------------------------------------ corrective
     def _corrective(self, queries: list[str], plan: QueryPlan, evidence: list[dict],
-                    top_k_final: int, allowed_doc_ids: set | None = None) -> list[dict]:
+                    top_k_final: int, allowed_doc_ids: set | None = None,
+                    workspace_id: str | None = None) -> list[dict]:
         """Retry with the module constraint dropped before giving up (§6.2)."""
         if len(evidence) >= self.flags.corrective_min_evidence:
             return evidence
@@ -175,7 +204,8 @@ class RetrievalPipeline:
         try:
             self.flags = relaxed
             retry, _ = self._retrieve_release("", queries, plan, top_k_final,
-                                             allowed_doc_ids=allowed_doc_ids)
+                                             allowed_doc_ids=allowed_doc_ids,
+                                             workspace_id=workspace_id)
         finally:
             self.flags = saved
         if len(retry) > len(evidence):
@@ -184,8 +214,12 @@ class RetrievalPipeline:
 
     # ------------------------------------------------------------------ public
     def retrieve(self, query: str, top_k_final: int = 0, plan: QueryPlan | None = None,
-                 allowed_doc_ids: set | None = None, multi_hop_active: bool = False) -> dict:
+                 allowed_doc_ids: set | None = None, multi_hop_active: bool = False,
+                 workspace_id: str | None = None) -> dict:
         plan = plan or self.plan_for(query)
+        # Workspace scope for this retrieval: explicit argument, else the
+        # request/tool context, else the deployment default (FR-019).
+        ws = workspace_id or get_workspace_id()
         top_k_final = top_k_final or settings.final_evidence
         if getattr(plan, "intent", None) == "configuration":
             top_k_final = int(top_k_final * 1.5)
@@ -239,7 +273,8 @@ class RetrievalPipeline:
             seen: set[str] = set()
             for release in plan.releases:
                 rel_evidence, trace = self._retrieve_release(release, queries, plan, top_k_final,
-                                                            allowed_doc_ids=allowed_doc_ids)
+                                                            allowed_doc_ids=allowed_doc_ids,
+                                                            workspace_id=ws)
                 per_rel[release] = len(rel_evidence)
                 filter_traces.append(trace)
                 for i in range(top_k_final):
@@ -249,7 +284,8 @@ class RetrievalPipeline:
             evidence = merged[:top_k_final]
         else:
             evidence, trace = self._retrieve_release("", queries, plan, top_k_final,
-                                                    allowed_doc_ids=allowed_doc_ids)
+                                                    allowed_doc_ids=allowed_doc_ids,
+                                                    workspace_id=ws)
             filter_traces.append(trace)
 
         # Multi-hop merge (opt-in): retrieve additional subqueries and merge unique evidence.
@@ -260,7 +296,8 @@ class RetrievalPipeline:
             for sq in _subqueries[1:]:
                 try:
                     sub = self.retrieve(sq, top_k_final=top_k_final, plan=None,
-                                       allowed_doc_ids=allowed_doc_ids, multi_hop_active=True)
+                                       allowed_doc_ids=allowed_doc_ids,
+                                       multi_hop_active=True, workspace_id=ws)
                     for c in (sub.get("evidence") or []):
                         if c.get("chunk_id") not in seen_ids:
                             seen_ids.add(c.get("chunk_id"))
@@ -271,7 +308,7 @@ class RetrievalPipeline:
 
         if self.flags.corrective_loop:
             evidence = self._corrective(queries, plan, evidence, top_k_final,
-                                       allowed_doc_ids=allowed_doc_ids)
+                                       allowed_doc_ids=allowed_doc_ids, workspace_id=ws)
 
         retrieval_score = (float(np.mean([c.get("rerank_score", 0) for c in evidence]))
                            if evidence else 0.0)
@@ -281,12 +318,12 @@ class RetrievalPipeline:
         except Exception:
             _conflicts = []
         try:
-            from ..graph.query import evidence_graph as _eg
             from ..config.settings import settings as _gs
-            _graph = _eg(_gs.canonical_db, evidence)
+            _graph = _scoped_graph(_gs.canonical_db, evidence, ws)
         except Exception:
             _graph = []
         return {"plan": plan.model_dump(), "rewrites": getattr(plan, "corrections", []),
+                "workspace_id": ws,
                 "evidence": evidence, "per_release": per_rel,
                 "retrieval_score": round(retrieval_score, 4),
                 "filter_trace": filter_traces,

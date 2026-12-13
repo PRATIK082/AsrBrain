@@ -10,6 +10,8 @@ import re
 import sqlite3
 import numpy as np
 
+from ..config.settings import settings
+
 TOKEN_RE = re.compile(r"[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)*")
 
 
@@ -183,11 +185,26 @@ def db_fingerprint(canonical_db: str) -> dict:
     return {"count": len(ids), "ids_hash": digest}
 
 
-def load_chunks(canonical_db: str) -> list[dict]:
+def load_chunks(canonical_db: str, workspace_id: str | None = None) -> list[dict]:
+    """Load canonical chunks; with ``workspace_id``, only that workspace's rows.
+
+    Rows without a workspace predate workspace scoping and belong to the
+    deployment default. The no-argument path stays unscoped for now: the index
+    build and API serving paths do not carry a request workspace yet, so scoping
+    them by default would hide other workspaces' content. That wiring is
+    delegated to T026.
+    """
     conn = sqlite3.connect(canonical_db)
     conn.row_factory = sqlite3.Row
-    rows = conn.execute("SELECT * FROM chunks").fetchall()
-    conn.close()
+    try:
+        if workspace_id:
+            rows = conn.execute(
+                "SELECT * FROM chunks WHERE COALESCE(workspace_id, ?) = ?",
+                (settings.default_workspace, workspace_id)).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM chunks").fetchall()
+    finally:
+        conn.close()
     out = []
     for r in rows:
         d = dict(r)

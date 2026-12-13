@@ -16,7 +16,8 @@ except Exception:  # pragma: no cover
     _obs_record_latency = None
     _obs_get_logger = None
     _obs_log_stage = None
-from ..generation.answer import generate as _generate
+from ..generation.answer import (generate as _generate, attribute_chunk_citations,
+                                 contract_citations, contract_outcome)
 from ..generation.providers import ProviderSpec, stream as _stream_tokens
 from ..generation.prompts import build_prompt
 from ..generation.verification import verify, confidence_score, abstain_message
@@ -171,23 +172,56 @@ def run_staged(pipe: RetrievalPipeline, query: str, spec: ProviderSpec | None = 
         yield {"event": "token", "text": tokens_text[j:j + step]}
     yield {"event": "status", "stage": "citation_validation", "message": "Validating claims against evidence"}
     verification = verify(tokens_text, evidence, plan)
-    conf = confidence_score(ret["retrieval_score"], evidence, verification, plan)
-    if conf["should_abstain"]:
-        final = abstain_message(display_query, plan, evidence)
+    # A chunk cited once at the end covers every sentence quoted from it; the
+    # attributed verification is what the outcome and confidence are based on.
+    attributed = attribute_chunk_citations(tokens_text, evidence, verification)
+    conf = confidence_score(ret["retrieval_score"], evidence, attributed, plan)
+    outcome, missing = contract_outcome(display_query, tokens_text, evidence, attributed, conf)
+    # One citation-repair pass: evidence was retrieved but the draft could not be
+    # grounded (typically cut at the response-length cap before its first [E#]).
+    # A rewrite with an explicit citation instruction and more room is better than
+    # discarding a retrievable answer; the first draft stays when the repair is no
+    # better (no extra coverage and still an abstain).
+    if outcome == "ABSTAIN" and evidence:
+        repair = ("Rewrite the answer. Every sentence must end with the [E#] label of the "
+                  "evidence it comes from; drop any statement you cannot cite. Be concise.")
+        repair_query = f"{display_query}\n\n{repair}"
+        from ..config.settings import settings as _settings
+        _cap = _settings.llm_num_predict
+        _settings.llm_num_predict = max(_cap, 800)
+        try:
+            gen2 = _generate(repair_query, evidence, comparison, spec,
+                             intent=plan.get("intent", ""))
+        finally:
+            _settings.llm_num_predict = _cap
+        tokens2 = gen2.get("draft") or ""
+        verification2 = verify(tokens2, evidence, plan)
+        attributed2 = attribute_chunk_citations(tokens2, evidence, verification2)
+        conf2 = confidence_score(ret["retrieval_score"], evidence, attributed2, plan)
+        outcome2, missing2 = contract_outcome(display_query, tokens2, evidence, attributed2, conf2)
+        if (outcome2 != "ABSTAIN"
+                or attributed2["citation_coverage"] > attributed["citation_coverage"]):
+            tokens_text, attributed, conf, outcome, missing = (
+                tokens2, attributed2, conf2, outcome2, missing2)
+    from ..generation.answer import CUT_NOTICE, was_cut_off
+    if outcome == "ABSTAIN":
+        final = abstain_message(display_query, plan, evidence,
+                                cut_off=was_cut_off(tokens_text))
     else:
-        from ..generation.answer import CUT_NOTICE, was_cut_off
         notice = ("\n\n" + CUT_NOTICE) if was_cut_off(tokens_text) else ""
-        final = tokens_text + notice + "\n\n## Sources\n" + citation_block(evidence)
+        final = (contract_citations(tokens_text, evidence) + notice
+                 + "\n\n## Sources\n" + citation_block(evidence))
     try:
         edges = [e.model_dump() for e in extract_edges(evidence)]
     except Exception:
         edges = []
     plan["normalized_query"] = query
     plan["corrections"] = [{"from": a, "to": b} for a, b in corrections]
-    yield {"event": "complete", "answer": final, "confidence": conf["confidence"],
-           "level": conf["level"], "citation_coverage": verification["citation_coverage"],
+    yield {"event": "complete", "answer": final, "outcome": outcome, "missing": missing,
+           "confidence": conf["confidence"],
+           "level": conf["level"], "citation_coverage": attributed["citation_coverage"],
            "evidence_coverage": conf["evidence_coverage"],
-           "claim_support_rate": verification["claim_support_rate"],
+           "claim_support_rate": attributed["claim_support_rate"],
            "followups": suggest(plan, evidence),
            "trace": {"intent": plan.get("intent"), "release_mode": plan.get("release_mode"),
                      "releases": plan.get("releases"), "candidates": len(evidence),

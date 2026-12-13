@@ -1,0 +1,277 @@
+[
+  {
+    "query_id": "q-platform-rag-0001",
+    "id": "q-platform-rag-0001",
+    "question": "What phase current limit applies to MTR-001 in overcurrent mode?",
+    "category": "requirement_lookup",
+    "difficulty": "easy",
+    "answerable": true,
+    "expected_answer_type": "exact_lookup",
+    "gold_answer": "MTR-001 The motor controller shall limit the phase current to 12.5 A in overcurrent mode.",
+    "gold_evidence_ids": [
+      "motor_control.md#Overcurrent Protection"
+    ],
+    "gold_source_documents": [
+      "motor_control.md"
+    ],
+    "gold_pages": [],
+    "gold_sections": [
+      "Overcurrent Protection"
+    ],
+    "gold_requirement_ids": [
+      "MTR-001"
+    ],
+    "gold_claims": [
+      {
+        "claim": "MTR-001 The motor controller shall limit the phase current to 12.5 A in overcurrent mode.",
+        "source": "motor_control.md",
+        "section": "Overcurrent Protection",
+        "page": null
+      }
+    ],
+    "required_versions": [],
+    "required_platforms": [],
+    "required_modules": [],
+    "needs_expert_review": true,
+    "tags": [
+      "rag",
+      "single_hop",
+      "exact_token"
+    ],
+    "source": "authored",
+    "notes": "US1 scenario A: answer lives in exactly one file; the requirement ID and the number+unit must appear verbatim.",
+    "domain": "general",
+    "capability": "rag",
+    "expected_evidence": {
+      "document": "motor_control.md",
+      "section": "Overcurrent Protection",
+      "page": null
+    },
+    "checks": {
+      "outcome": "ANSWERED",
+      "exact_tokens": [
+        "MTR-001",
+        "12.5 A"
+      ],
+      "citation_required": true
+    }
+  },
+  {
+    "query_id": "q-platform-rag-0002",
+    "id": "q-platform-rag-0002",
+    "question": "What fault code is reported when the supply falls below 9.0 V?",
+    "category": "definition",
+    "difficulty": "easy",
+    "answerable": true,
+    "expected_answer_type": "exact_lookup",
+    "gold_answer": "DTC-U0100 Undervoltage is reported when the supply falls below 9.0 V.",
+    "gold_evidence_ids": [
+      "diagnostics.md#Fault Codes"
+    ],
+    "gold_source_documents": [
+      "diagnostics.md"
+    ],
+    "gold_pages": [],
+    "gold_sections": [
+      "Fault Codes"
+    ],
+    "gold_requirement_ids": [
+      "DTC-U0100"
+    ],
+    "gold_claims": [
+      {
+        "claim": "DTC-U0100 Undervoltage is reported when the supply falls below 9.0 V.",
+        "source": "diagnostics.md",
+        "section": "Fault Codes",
+        "page": null
+      }
+    ],
+    "required_versions": [],
+    "required_platforms": [],
+    "required_modules": [],
+    "needs_expert_review": true,
+    "tags": [
+      "rag",
+      "single_hop",
+      "exact_token"
+    ],
+    "source": "authored",
+    "notes": "US1 scenario A: diagnostic code lookup with an exact voltage token.",
+    "domain": "general",
+    "capability": "rag",
+    "expected_evidence": {
+      "document": "diagnostics.md",
+      "section": "Fault Codes",
+      "page": null
+    },
+    "checks": {
+      "outcome": "ANSWERED",
+      "exact_tokens": [
+        "DTC-U0100",
+        "9.0 V"
+      ],
+      "citation_required": true
+    }
+  },
+  {
+    "query_id": "q-platform-rag-0003",
+    "id": "q-platform-rag-0003",
+    "question": "What is the maximum torque of the motor controller?",
+    "category": "unanswerable",
+    "difficulty": "medium",
+    "answerable": false,
+    "expected_answer_type": "abstain",
+    "gold_answer": "",
+    "gold_evidence_ids": [],
+    "gold_source_documents": [],
+    "gold_pages": [],
+    "gold_sections": [],
+    "gold_requirement_ids": [],
+    "gold_claims": [],
+    "required_versions": [],
+    "required_platforms": [],
+    "required_modules": [],
+    "needs_expert_review": true,
+    "tags": [
+      "rag",
+      "abstain"
+    ],
+    "source": "authored",
+    "notes": "US1 scenario A: the corpus states no torque limit, so the contract outcome is ABSTAIN with the missing source named.",
+    "domain": "general",
+    "capability": "rag",
+    "expected_evidence": {},
+    "checks": {
+      "outcome": "ABSTAIN",
+      "missing_named": true
+    }
+  },
+  {
+    "query_id": "q-platform-rag-0004",
+    "id": "q-platform-rag-0004",
+    "question": "For MTR-001, what is the current limit, and at what baud rate does the chassis bus run?",
+    "category": "multi_hop",
+    "difficulty": "medium",
+    "answerable": true,
+    "expected_answer_type": "synthesis",
+    "gold_answer": "MTR-001 limits the phase current to 12.5 A in overcurrent mode; the chassis bus runs at 500 kbit/s.",
+    "gold_evidence_ids": [
+      "motor_control.md#Overcurrent Protection",
+      "bus_config.txt#CAN Configuration"
+    ],
+    "gold_source_documents": [
+      "motor_control.md",
+      "bus_config.txt"
+    ],
+    "gold_pages": [],
+    "gold_sections": [
+      "Overcurrent Protection",
+      "CAN Configuration"
+    ],
+    "gold_requirement_ids": [
+      "MTR-001"
+    ],
+    "gold_claims": [
+      {
+        "claim": "MTR-001 limits the phase current to 12.5 A in overcurrent mode.",
+        "source": "motor_control.md",
+        "section": "Overcurrent Protection",
+        "page": null
+      },
+      {
+        "claim": "The chassis bus runs at 500 kbit/s.",
+        "source": "bus_config.txt",
+        "section": "CAN Configuration",
+        "page": null
+      }
+    ],
+    "required_versions": [],
+    "required_platforms": [],
+    "required_modules": [],
+    "needs_expert_review": true,
+    "tags": [
+      "rag",
+      "multi_hop"
+    ],
+    "source": "authored",
+    "notes": "US1: one question needs evidence from two documents; every claim keeps its own citation.",
+    "domain": "general",
+    "capability": "rag",
+    "expected_evidence": {
+      "documents": [
+        "motor_control.md",
+        "bus_config.txt"
+      ],
+      "sections": [
+        "Overcurrent Protection",
+        "CAN Configuration"
+      ]
+    },
+    "checks": {
+      "outcome": "ANSWERED",
+      "exact_tokens": [
+        "12.5 A",
+        "500 kbit/s"
+      ],
+      "multi_hop": true
+    }
+  },
+  {
+    "query_id": "q-platform-rag-0005",
+    "id": "q-platform-rag-0005",
+    "question": "At what supply voltage does DTC-U0100 clear, and how long must the supply stay there?",
+    "category": "runtime_behaviour",
+    "difficulty": "medium",
+    "answerable": true,
+    "expected_answer_type": "exact_lookup",
+    "gold_answer": "DTC-U0100 clears after the supply exceeds 10.5 V for 2 s.",
+    "gold_evidence_ids": [
+      "diagnostics.md#Recovery"
+    ],
+    "gold_source_documents": [
+      "diagnostics.md"
+    ],
+    "gold_pages": [],
+    "gold_sections": [
+      "Recovery"
+    ],
+    "gold_requirement_ids": [
+      "DTC-U0100"
+    ],
+    "gold_claims": [
+      {
+        "claim": "DTC-U0100 clears after the supply exceeds 10.5 V for 2 s.",
+        "source": "diagnostics.md",
+        "section": "Recovery",
+        "page": null
+      }
+    ],
+    "required_versions": [],
+    "required_platforms": [],
+    "required_modules": [],
+    "needs_expert_review": true,
+    "tags": [
+      "rag",
+      "single_hop",
+      "exact_token",
+      "numeric_guard"
+    ],
+    "source": "authored",
+    "notes": "US1: exact-token guard for a voltage and a duration with units.",
+    "domain": "general",
+    "capability": "rag",
+    "expected_evidence": {
+      "document": "diagnostics.md",
+      "section": "Recovery",
+      "page": null
+    },
+    "checks": {
+      "outcome": "ANSWERED",
+      "exact_tokens": [
+        "10.5 V",
+        "2 s"
+      ],
+      "numeric_guard": true
+    }
+  }
+]

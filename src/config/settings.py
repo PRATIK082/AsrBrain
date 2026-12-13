@@ -69,6 +69,14 @@ class Settings:
     strict_local_only: bool = field(default_factory=lambda: _env_bool("ASRBRAIN_STRICT_LOCAL_ONLY", True))
     vendor_plugins_enabled: bool = field(default_factory=lambda: _env_bool("ASRBRAIN_VENDOR_PLUGINS_ENABLED", False))
     deployment_profile: str = field(default_factory=lambda: _get("ASRBRAIN_DEPLOYMENT_PROFILE", "workstation"))
+    # Platform defaults (spec 001). Per-workspace values live on Workspace
+    # (data-model.md: Workspace.retention_days, Workspace.settings); these are
+    # only the deployment-wide fallbacks.
+    default_workspace: str = field(default_factory=lambda: _get("ASRBRAIN_DEFAULT_WORKSPACE", "default"))
+    default_retention_days: int = field(default_factory=lambda: int(_get("ASRBRAIN_DEFAULT_RETENTION_DAYS", "0")))  # 0 = keep forever
+    # Cloud use is opt-in per workspace; default off. The overall cloud policy
+    # is still an open owner decision (AMB-003) - this setting asserts no policy.
+    cloud_opt_in_default: bool = field(default_factory=lambda: _env_bool("ASRBRAIN_CLOUD_OPT_IN_DEFAULT", False))
 
 
 settings = Settings()
