@@ -6,7 +6,6 @@ import time
 from ..indexing.hybrid import HybridIndex, load_chunks
 from ..retrieval.pipeline import RetrievalPipeline
 from ..workflows.router import answer_query
-from .metrics import recall_at_k, mrr, ndcg
 
 
 def run_benchmark(benchmark: str, canonical: str, index_path: str, out: str) -> dict:
@@ -18,7 +17,8 @@ def run_benchmark(benchmark: str, canonical: str, index_path: str, out: str) -> 
         idx.build(chunks)
         idx.save(index_path)
     pipe = RetrievalPipeline(idx, chunks)
-    items = [json.loads(l) for l in open(benchmark) if l.strip()]
+    with open(benchmark, encoding="utf-8") as f:
+        items = [json.loads(line) for line in f if line.strip()]
     results = []
     for it in items:
         t0 = time.time()

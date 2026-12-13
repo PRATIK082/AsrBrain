@@ -23,7 +23,7 @@ import json
 import re
 import sqlite3
 
-from ..ingestion.migrations import close_run, content_hash, migrate, new_run
+from ..ingestion.migrations import content_hash
 
 NODE_TYPES = {"document", "module", "requirement", "api", "ecuc",
               "swc", "port", "interface", "runnable", "connector",

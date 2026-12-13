@@ -16,7 +16,7 @@ except Exception:  # pragma: no cover
     _obs_record_latency = None
     _obs_get_logger = None
     _obs_log_stage = None
-from ..generation.answer import generate as _generate, extractive_fallback
+from ..generation.answer import generate as _generate
 from ..generation.providers import ProviderSpec, stream as _stream_tokens
 from ..generation.prompts import build_prompt
 from ..generation.verification import verify, confidence_score, abstain_message
@@ -118,7 +118,7 @@ def run_staged(pipe: RetrievalPipeline, query: str, spec: ProviderSpec | None = 
     for branch in ("text_retrieval", "table_retrieval", "graph_retrieval", "fusion_rerank",
                    "expansion_compression"):
         yield {"event": "status", "stage": branch,
-               "message": {"text_retrieval": f"Dense+BM25 candidates scored",
+               "message": {"text_retrieval": "Dense+BM25 candidates scored",
                            "table_retrieval": "Table/figure stores checked",
                            "graph_retrieval": "Module/API relationship edges traversed",
                            "fusion_rerank": f"RRF fused, reranked to {len(evidence)}",

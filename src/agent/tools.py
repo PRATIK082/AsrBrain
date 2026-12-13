@@ -202,9 +202,7 @@ def code_search(query: str = "", *, source: str = "", path: str = "",
             if len(matches) >= top_k:
                 break
 
-        status = "ANSWERED" if matches else "ABSTAIN" if not pairs else "PARTIAL"
-        if not pairs:
-            status = "ABSTAIN"
+        status = "ANSWERED" if matches else ("ABSTAIN" if not pairs else "PARTIAL")
         summary = f"found {len(matches)} match(es) in {len(pairs)} source(s)"
         dur = int((time.perf_counter() - t0) * 1000)
         _record_trace(trace, tool_name, args, ok=True, duration_ms=dur,

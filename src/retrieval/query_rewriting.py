@@ -50,7 +50,8 @@ def rewrite(plan: QueryPlan) -> dict:
         seen, out = set(), []
         for x in xs:
             if x not in seen:
-                seen.add(x); out.append(x)
+                seen.add(x)
+                out.append(x)
         return out
     return {"original_query": plan.original_query, "lexical_queries": dedup(lexical),
             "semantic_queries": dedup(semantic), "entity_queries": dedup(entity_q),

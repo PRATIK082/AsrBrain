@@ -504,7 +504,7 @@ def _top_up(items: list[dict], corpus: dict, rng: random.Random, seed: int) -> l
     are a guarantee rather than a hope. When a slice cannot be grown (for example because the
     corpus has no tables) the shortfall is left visible in the coverage report.
     """
-    from .golden import COVERAGE_TARGETS, coverage_report
+    from .golden import coverage_report
 
     counter = {"n": 0}
     for item in items:
@@ -532,7 +532,6 @@ def _top_up(items: list[dict], corpus: dict, rng: random.Random, seed: int) -> l
         for slice_name, gap in shortfall.items():
             if slice_name not in growable:
                 continue
-            prefix = growable[slice_name]
             current = (sum(1 for i in items if i["category"] == slice_name)
                        + sum(1 for i in items if slice_name in (i.get("tags") or [])))
             need = gap["target"] * report["n"] - current

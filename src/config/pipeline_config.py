@@ -5,7 +5,6 @@ import json
 import sqlite3
 import uuid
 from datetime import datetime, timezone
-from typing import Any
 
 DEFAULT_CONFIG = {
     "chunking": {"chunk_size": 1200, "overlap": 200, "parent_expand": True},

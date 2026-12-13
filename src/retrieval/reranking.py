@@ -30,7 +30,6 @@ def rerank(query: str, candidates: list[dict], top_n: int, flags=None) -> list[d
                                    else (flags.w_fused, flags.w_overlap, flags.w_exact))
     q_terms = set(tokenize_technical(query))
     q_tokens = set(_QUERY_TOKENS_RE.findall(query.lower()))
-    req_tokens = {t for t in q_terms if len(t) > 5}
     scored = []
     for c in candidates:
         text = (c.get("section_title", "") + " " + c.get("normalized_text", "")).lower()

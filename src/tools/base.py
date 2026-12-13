@@ -95,12 +95,6 @@ class ToolRegistry:
         if spec is None:
             return ToolResult(tool=name, ok=False, error=f"unknown tool: {name}")
         started = time.perf_counter()
-        # Budget enforcement when a budget is supplied.
-        if budget is not None:
-            try:
-                from . import budget as _b  # not present; noop
-            except Exception:
-                pass
         try:
             data = spec.fn(**(args or {}))
         except TypeError as e:

@@ -1,5 +1,5 @@
 import asyncio
-from src.schema.canonical import CanonicalContent, make_content_id, from_chunk
+from src.schema.canonical import CanonicalContent
 from src.ingestion.processors import (TextProcessor, RequirementProcessor, TableProcessor,
                                       ImageProcessor, DiagramProcessor, EquationProcessor)
 from src.generation.routing import route_task, check_privacy, STRICT_SYSTEM

@@ -79,9 +79,9 @@ def save_registry(sources: list[dict], path: str = REGISTRY_PATH) -> None:
 
 
 def _is_git_url(loc: str) -> bool:
-    l = loc.strip().lower()
-    return (l.startswith("http") and (l.endswith(".git") or "git" in l or "@" in loc)) \
-        or l.startswith("git@") or l.startswith("ssh://")
+    low = loc.strip().lower()
+    return (low.startswith("http") and (low.endswith(".git") or "git" in low or "@" in loc)) \
+        or low.startswith("git@") or low.startswith("ssh://")
 
 
 def _resolve_location(source_id: str, location: str) -> str:

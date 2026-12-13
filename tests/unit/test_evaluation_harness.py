@@ -1,9 +1,8 @@
 """Unit tests for the golden set, the frozen split and the CI gate."""
-import json
 import os
 import tempfile
 
-from src.evaluation.golden import (COVERAGE_TARGETS, coverage_report, expert_review_sample,
+from src.evaluation.golden import (coverage_report, expert_review_sample,
                                    load_golden, new_item, validate, write_golden)
 from src.evaluation.gate import DEFAULT_GATE, compare, load_gate
 from src.evaluation.splits import apply_split, load_split, save_split, split_ids, verify_split

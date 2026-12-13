@@ -6,10 +6,9 @@ deterministic, alias-based profile when no LLM is available so retrieval
 keeps working offline.
 """
 from __future__ import annotations
-import json
 import re
 from ..config.settings import settings
-from ..generation.providers import ProviderSpec, complete as _provider_complete
+from ..generation.providers import ProviderSpec
 from .query_understanding import parse as _parse_qu
 
 

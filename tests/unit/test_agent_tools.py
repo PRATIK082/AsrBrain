@@ -1,9 +1,6 @@
 """Tests for agent tools scaffold."""
 from __future__ import annotations
 
-import os
-import tempfile
-
 from src.agent.budget import Budget
 from src.agent.trace import ToolTrace
 from src.agent.tools import spec_lookup, code_search

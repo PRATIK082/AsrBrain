@@ -4,8 +4,7 @@ import os
 import re
 from dataclasses import dataclass
 
-from .metadata import detect_release_platform
-from ..utils.hashing import sha256_file  # re-exported for backward compat
+from ..utils.hashing import sha256_file  # noqa: F401  (re-exported for backward compat)
 
 @dataclass
 class PageText:

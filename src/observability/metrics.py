@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 METRICS: dict[str, Any] = {"requests": 0, "errors": 0, "latency_ms_sum": 0.0}
 

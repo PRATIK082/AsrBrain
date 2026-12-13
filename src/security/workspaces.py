@@ -5,8 +5,6 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 
-from .permissions import has_permission
-
 
 def create_workspace(conn: sqlite3.Connection, name: str, slug: str | None, created_by: str) -> str:
     workspace_id = "ws-" + uuid.uuid4().hex[:12]
