@@ -6,17 +6,66 @@ actual deployment instead of assuming features, data or models are present.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import sqlite3
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from src.config.settings import settings
 from src.config.deployment import load_profile
 
 
 PROFILES = ("workstation", "onprem-server", "cloud-saas")
+
+# Workspace scope for the current request/tool call (spec 001, FR-019). Mirrors
+# the request-id propagation in src/observability/context.py: the API layer sets
+# it once per request and every store/tool reads it from here instead of
+# threading it through call signatures.
+_workspace_id_var: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "asrbrain_workspace_id", default=""
+)
+
+
+def get_workspace_id() -> str:
+    """Current workspace, falling back to the deployment default."""
+    return _workspace_id_var.get() or settings.default_workspace
+
+
+def current_workspace_id() -> str:
+    return get_workspace_id()
+
+
+def set_workspace_id(workspace_id: Optional[str] = None) -> str:
+    ws = workspace_id or settings.default_workspace
+    _workspace_id_var.set(ws)
+    return ws
+
+
+def reset_workspace_id(token) -> None:
+    try:
+        _workspace_id_var.reset(token)
+    except Exception:
+        pass
+
+
+@contextmanager
+def workspace_context(workspace_id: Optional[str] = None):
+    ws = workspace_id or get_workspace_id()
+    token = _workspace_id_var.set(ws)
+    try:
+        yield ws
+    finally:
+        try:
+            _workspace_id_var.reset(token)
+        except Exception:
+            pass
+
+
+def bind_workspace_id(workspace_id: Optional[str] = None) -> str:
+    return set_workspace_id(workspace_id)
 
 
 def _safe_count(db_path: str, table: str) -> int:
@@ -151,6 +200,7 @@ def build_self_context() -> dict[str, Any]:
 
     return {
         "profile": profile,
+        "workspace_id": get_workspace_id(),
         "profile_config": load_profile(profile),
         "version": {
             "app": "asrbrain",

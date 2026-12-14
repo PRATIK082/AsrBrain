@@ -26,6 +26,8 @@ import subprocess
 import time
 from dataclasses import asdict, dataclass, field
 
+from ..system.context import get_workspace_id
+
 SCOPE_TYPES = ("project", "oem", "open_program", "customer", "customer_project", "generic")
 SOURCE_KINDS = ("arxml", "config", "code", "pdf", "mixed")
 
@@ -108,12 +110,14 @@ def _resolve_location(source_id: str, location: str) -> str:
 def register_source(name: str, location: str, kind: str = "mixed",
                     scope_type: str = "project", scope_name: str = "default",
                     tenant_id: str = "default", project_id: str = "default",
-                    workspace_id: str = "default",
+                    workspace_id: str | None = None,
                     registry: str = REGISTRY_PATH) -> dict:
     if scope_type not in SCOPE_TYPES:
         raise ValueError(f"scope_type must be one of {SCOPE_TYPES}")
     if kind not in SOURCE_KINDS:
         raise ValueError(f"kind must be one of {SOURCE_KINDS}")
+    # Backward compatible: no workspace given -> the request/deployment default.
+    workspace_id = workspace_id or get_workspace_id()
     sid = "src-" + hashlib.sha256(f"{name}|{location}|{time.time()}".encode()).hexdigest()[:10]
     local_path = _resolve_location(sid, location)
     src = ProjectSource(source_id=sid, name=name, kind=kind, location=location,
@@ -212,6 +216,8 @@ def chunk_file(fp: str, kind: str, src: dict, rel: str) -> list[dict]:
         return []
     scope_tag = f"[{src['scope_type']}:{src['scope_name']}]"
     tenant_tag = f"[tenant:{src['tenant_id']} project:{src['project_id']}]"
+    # Old registries predate the workspace field: fall back to the current scope.
+    workspace_id = src.get("workspace_id") or get_workspace_id()
     blocks: list[str] = []
     if kind == "arxml":
         summary = _arxml_summary(text)
@@ -247,6 +253,7 @@ def chunk_file(fp: str, kind: str, src: dict, rel: str) -> list[dict]:
             "ecu_parameters": [], "parent_chunk_id": None,
             "chunk_kind": kind,
             "text": b, "normalized_text": b,
+            "workspace_id": workspace_id,
         })
     return chunks
 
@@ -259,6 +266,9 @@ def ingest_source(source_id: str, canonical_db: str = "data/canonical/canonical.
         raise KeyError(f"Unknown source: {source_id}")
     if not os.path.exists(src["local_path"]):
         src["local_path"] = _resolve_location(source_id, src["location"])
+    # Workspace scope for every row this ingest writes (spec 001, FR-019).
+    workspace_id = src.get("workspace_id") or get_workspace_id()
+    src["workspace_id"] = workspace_id
     files = _iter_files(src["local_path"], src.get("kind", "mixed"))
     all_chunks: list[dict] = []
     for fp, kind in files:
@@ -275,12 +285,13 @@ def ingest_source(source_id: str, canonical_db: str = "data/canonical/canonical.
             sorted(f[0] for f in files)).encode("utf-8", "replace")).hexdigest()[:32]
         conn.execute("INSERT OR REPLACE INTO documents(document_id, source_pdf, sha256,"
                      " title, autosar_release, platform, module, document_type, page_count,"
-                     " quality, snapshot_id, content_hash, created_by, confidence)"
-                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     " quality, snapshot_id, content_hash, created_by, confidence,"
+                     " workspace_id)"
+                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                      (src["source_id"], src["local_path"], file_fp,
                       f"{src['name']} [{src['scope_type']}:{src['scope_name']}]",
                       "", "", "", src.get("kind", "mixed"), len(files), 1.0,
-                      snapshot_id, file_fp, "parser", 1.0))
+                      snapshot_id, file_fp, "parser", 1.0, workspace_id))
         for c in all_chunks:
             from .migrations import content_hash
             conn.execute("INSERT OR REPLACE INTO chunks(chunk_id, document_id, source_pdf,"
@@ -288,8 +299,9 @@ def ingest_source(source_id: str, canonical_db: str = "data/canonical/canonical.
                          " platform, module, document_type, section_number, section_title,"
                          " requirement_ids, api_names, ecu_parameters, parent_chunk_id,"
                          " chunk_kind, text, normalized_text,"
-                         " snapshot_id, content_hash, created_by, confidence)"
-                         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         " snapshot_id, content_hash, created_by, confidence,"
+                         " workspace_id)"
+                         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          (c["chunk_id"], c["document_id"], c["source_pdf"], c["sha256"],
                           c["page_start"], c["page_end"], c["pdf_page_index"],
                           c["autosar_release"], c["platform"], c["module"],
@@ -297,7 +309,8 @@ def ingest_source(source_id: str, canonical_db: str = "data/canonical/canonical.
                           json.dumps(c["requirement_ids"]), json.dumps(c["api_names"]),
                           json.dumps(c["ecu_parameters"]), c["parent_chunk_id"],
                           c["chunk_kind"], c["text"], c["normalized_text"],
-                          snapshot_id, content_hash(c["normalized_text"]), "parser", 1.0))
+                          snapshot_id, content_hash(c["normalized_text"]), "parser", 1.0,
+                          c.get("workspace_id") or workspace_id))
         conn.commit()
     finally:
         close_run(conn, snapshot_id)

@@ -44,13 +44,17 @@ from src.security.workspaces import (create_workspace, add_member, get_membershi
                                     list_workspaces_for_user, create_collection,
                                     list_collections, add_document_to_collection,
                                     authorized_document_ids, log_audit)
-from src.security.permissions import has_permission
+from src.security.permissions import has_permission, is_valid_role, role_at_least
 from src.generation.provider_registry import (create_provider, list_providers, get_provider,
                                             update_provider, delete_provider, test_connection,
                                             to_spec)
 from src.evaluation.datasets import write_seed
+from apps.api.routes.chat import router as platform_chat_router
 
 app = FastAPI(title="AsrBrain API")
+
+# Platform routers (spec 001): workspace-scoped chat under /api/v1.
+app.include_router(platform_chat_router)
 
 configure_logging()
 configure_tracing()
@@ -377,6 +381,11 @@ def _require_workspace(conn, user_id: str, workspace_id: str, permission: str) -
     return role
 
 
+def _role_outranks(candidate: str, baseline: str) -> bool:
+    """True when ``candidate`` ranks strictly above ``baseline`` on the platform ladder."""
+    return role_at_least(candidate, baseline) and not role_at_least(baseline, candidate)
+
+
 def _conversation_access(cid: str, request: Request, permission: str = "conversation.read") -> dict:
     conv = _store.get(cid)
     if not conv:
@@ -508,6 +517,13 @@ def add_member_endpoint(workspace_id: str, body: MemberAdd, request: Request):
     conn = _canonical_conn()
     try:
         role = _require_workspace(conn, uid, workspace_id, "members.manage")
+        if not is_valid_role(body.role):
+            raise HTTPException(422, f"unknown role: {body.role!r}")
+        if _role_outranks(body.role, role):
+            raise HTTPException(403, "cannot assign a role above your own")
+        current = get_membership(conn, body.user_id, workspace_id)
+        if current and _role_outranks(current, role):
+            raise HTTPException(403, "cannot overwrite a member who outranks you")
         add_member(conn, workspace_id, body.user_id, body.role, uid)
         log_audit(conn, workspace_id, uid, "member.add", "user", body.user_id,
                   {"role": body.role})

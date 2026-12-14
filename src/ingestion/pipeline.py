@@ -13,6 +13,7 @@ from .parsers import get_parser, parser_quality_report
 from .metadata import detect_release_platform, infer_module, detect_asil
 from .chunking import build_chunks
 from .migrations import migrate, new_run, close_run, content_hash
+from ..system.context import get_workspace_id
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents(document_id TEXT PRIMARY KEY, source_pdf TEXT, sha256 TEXT,
@@ -42,6 +43,7 @@ def run(pdf_dir: str, out: str, module_hint: str = "", parser: str = "auto") -> 
         parser_name=get_parser(parser).name if parser != "auto" else "auto",
         source_fingerprint=pdf_dir)
     adapter = get_parser(parser)
+    workspace_id = get_workspace_id()
     reports = []
     try:
         for pdf in discover_pdfs(pdf_dir):
@@ -75,21 +77,34 @@ def run(pdf_dir: str, out: str, module_hint: str = "", parser: str = "auto") -> 
             conn.execute(
                 "INSERT OR REPLACE INTO documents(document_id, source_pdf, sha256, title,"
                 " autosar_release, platform, module, document_type, page_count, quality,"
-                " snapshot_id, content_hash, supersedes_doc_id, created_by, confidence, asil)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " snapshot_id, content_hash, supersedes_doc_id, created_by, confidence, asil,"
+                " workspace_id)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (document_id, pdf, sha, os.path.basename(pdf), release, platform,
                  module, doctype, len(pages), qr["quality_score"],
-                 snapshot_id, sha, supersedes, "parser", qr["quality_score"], asil))
+                 snapshot_id, sha, supersedes, "parser", qr["quality_score"], asil,
+                 workspace_id))
             chunks = build_chunks(document_id, pdf, sha, release, platform, module, doctype, pages)
             asil = detect_asil(full)
-            for c in chunks:
+            # Persist only non-empty text (Chunk.text contract); ordinal is unique per
+            # document because uq_chunks_document_ordinal spans (document_id, ordinal).
+            persisted = [c for c in chunks if (c.text or "").strip()]
+            for ordinal, c in enumerate(persisted):
+                page = c.page_start
+                # data-model.md Chunk: exactly one of page / structural_anchor may be
+                # null. A page-less chunk (docling document-level text) keeps an honest
+                # file-level anchor instead of a false page number.
+                anchor = None if page is not None else {"file": os.path.basename(pdf)}
+                section_path = [s for s in (c.chapter_number, c.chapter_title,
+                                            c.section_number, c.section_title) if s]
                 conn.execute(
                     "INSERT OR REPLACE INTO chunks(chunk_id, document_id, source_pdf, sha256,"
                     " page_start, page_end, pdf_page_index, autosar_release, platform, module,"
                     " document_type, section_number, section_title, requirement_ids, api_names,"
                     " ecu_parameters, parent_chunk_id, chunk_kind, text, normalized_text,"
-                    " snapshot_id, content_hash, created_by, confidence, asil)"
-                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    " snapshot_id, content_hash, created_by, confidence, asil,"
+                    " workspace_id, ordinal, section_path, page, structural_anchor)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (c.chunk_id, c.document_id, c.source_pdf, c.source_sha256, c.page_start,
                      c.page_end, c.pdf_page_index, c.autosar_release, c.platform, c.module,
                      c.document_type, c.section_number, c.section_title,
@@ -97,10 +112,12 @@ def run(pdf_dir: str, out: str, module_hint: str = "", parser: str = "auto") -> 
                      json.dumps(c.ecu_parameters), c.parent_chunk_id, c.chunk_kind,
                      c.text, c.normalized_text,
                      snapshot_id, content_hash(c.normalized_text), "parser",
-                     qr["quality_score"], asil))
+                     qr["quality_score"], asil,
+                     workspace_id, ordinal, json.dumps(section_path), page,
+                     json.dumps(anchor) if anchor else None))
             # first atomic chunk per page, so sidecars join back to text (M4)
             page_chunk: dict[int, str] = {}
-            for c in chunks:
+            for c in persisted:
                 if c.chunk_kind == "atomic" and c.pdf_page_index not in page_chunk:
                     page_chunk[c.pdf_page_index] = c.chunk_id
             for p in pages:

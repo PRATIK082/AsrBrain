@@ -126,7 +126,21 @@ ABSTAIN_TEMPLATE = ("I could not verify this answer from the indexed AUTOSAR doc
                     "Missing evidence:\n{missing}\n\nAvailable evidence:\n{available}")
 
 
-def abstain_message(query: str, plan: dict, evidence: list) -> str:
-    missing = f"- query: {query}\n- releases: {plan.get('releases')}\n- modules: {plan.get('modules')}"
+def abstain_message(query: str, plan: dict, evidence: list, cut_off: bool = False) -> str:
+    """Name what is actually missing.
+
+    With no evidence the retrieval slots (release/module/query) are the gap; with
+    evidence retrieved the gap is grounding - the draft could not be verified
+    against it - so naming the query slots would be misleading.
+    """
+    if evidence:
+        reasons = ("- citations for the drafted answer: the retrieved evidence did not "
+                   "support it")
+        if cut_off:
+            reasons += "\n- more output tokens: the draft was cut at the response-length cap"
+        missing = f"- query: {query}\n{reasons}"
+    else:
+        missing = (f"- query: {query}\n- releases: {plan.get('releases')}\n"
+                   f"- modules: {plan.get('modules')}")
     avail = "\n".join(f"- {c.get('source_pdf')} p.{c.get('page_start')}" for c in evidence[:5]) or "- none"
     return ABSTAIN_TEMPLATE.format(missing=missing, available=avail)

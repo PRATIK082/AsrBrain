@@ -475,8 +475,8 @@ def _apply_clarify(text: str, slot: str = ""):
     st.rerun()
 
 
-tab_chat, tab_ev, tab_trace, tab_graph, tab_src, tab_arxml, tab_tokens = st.tabs(
-    ["Chat", "Evidence", "Trace", "Graph", "Project Sources", "ARXML & Code", "Token Config"])
+tab_chat, tab_ws, tab_ev, tab_trace, tab_graph, tab_src, tab_arxml, tab_tokens = st.tabs(
+    ["Chat", "Workspace Chat", "Evidence", "Trace", "Graph", "Project Sources", "ARXML & Code", "Token Config"])
 with tab_chat:
     for i, m in enumerate(conv.get("messages", [])):
         with st.chat_message(m["role"]):
@@ -690,6 +690,71 @@ with tab_chat:
                 _apply_clarify(new_mod, slot="modules")
         st.caption("To stop a running generation use Streamlit's ⏹ stop control (top-right running indicator); "
                    "the API/SSE path supports per-request /stop.")
+
+
+with tab_ws:
+    st.subheader("🏢 Workspace chat")
+    st.caption("Ask inside one workspace. Only that workspace's documents are searched, "
+               "and every answer cites its sources.")
+    import sqlite3 as _ws_db
+    from src.security.workspaces import authorized_document_ids as _ws_authorized
+    _wc = _ws_db.connect(settings.canonical_db)
+    try:
+        try:
+            _ws_rows = _wc.execute("SELECT workspace_id, name FROM workspaces ORDER BY name").fetchall()
+        except Exception:
+            _ws_rows = []
+    finally:
+        _wc.close()
+    _ws_map = {f"{name} ({wid})": wid for wid, name in _ws_rows} or {
+        f"Default ({settings.default_workspace})": settings.default_workspace}
+    _ws_id = _ws_map[st.selectbox("Workspace", list(_ws_map), key="ws_chat_ws")]
+    _ws_q = st.text_input("Question", key="ws_chat_q",
+                          placeholder="Ask a question in this workspace…")
+    _ws_skip = st.checkbox("Answer without asking for release/platform", key="ws_chat_skip")
+    if st.button("Ask", key="ws_chat_ask", type="primary") and _ws_q.strip():
+        _wc = _ws_db.connect(settings.canonical_db)
+        try:
+            # Local desktop UI has no login: operate as the workspace owner so the
+            # same document-authorization helper as the API decides what is visible.
+            _ws_allowed = _ws_authorized(_wc, "local-ui", _ws_id, "owner")
+        finally:
+            _wc.close()
+        from src.system.context import workspace_context as _ws_context
+        with st.spinner("Retrieving from this workspace…"), _ws_context(_ws_id):
+            _ws_events = list(run_staged(_engine(), _ws_q, _spec_from_session(), {},
+                                         {"skip_clarify": _ws_skip},
+                                         allowed_doc_ids=_ws_allowed))
+        st.session_state["ws_chat_last"] = {
+            "query": _ws_q,
+            "final": next((e for e in reversed(_ws_events) if e.get("event") == "complete"), {}),
+            "clarify": next((e for e in _ws_events if e.get("event") == "clarify"), None),
+            "evidence": [e for e in _ws_events if e.get("event") == "evidence"],
+        }
+    _ws_last = st.session_state.get("ws_chat_last")
+    if _ws_last:
+        st.markdown(f"**Q:** {_ws_last['query']}")
+        if _ws_last.get("clarify"):
+            st.info(_ws_last["clarify"].get("question", ""))
+        _ws_final = _ws_last.get("final") or {}
+        if _ws_final.get("answer"):
+            _ws_body, _ws_src = _split_sources(_ws_final["answer"])
+            _render_mermaid_blocks(_ws_body)
+            if _ws_src.strip():
+                with st.expander(f"📚 Sources ({len(_cite_labels(_ws_final['answer']))})",
+                                 expanded=False):
+                    for _ws_line in _compact_sources(_ws_src):
+                        st.markdown(f"- {_ws_line}")
+            st.caption(f"Confidence {_ws_final.get('confidence', 0):.2f} · "
+                       f"{_ws_final.get('level', '?')} · model {_ws_final.get('llm', '?')}")
+        _ws_ev = _ws_last.get("evidence") or []
+        if _ws_ev:
+            st.caption("Evidence")
+            for _e in _ws_ev:
+                with st.expander(f"{_e.get('label')} · {_e.get('source_pdf', '')} p.{_e.get('page')}",
+                                 expanded=False):
+                    st.markdown(f"**Section:** {_e.get('section') or '—'}")
+                    st.text(_e.get("snippet", ""))
 
 
 with tab_ev:

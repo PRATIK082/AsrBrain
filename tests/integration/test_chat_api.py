@@ -32,6 +32,36 @@ def test_staged_event_sequence_mocked_llm():
     assert evs[-1]["answer"].startswith("Mock")
 
 
+def test_staged_repairs_ungrounded_draft_once():
+    """An uncited draft over retrieved evidence is retried with a citation
+    instruction instead of abstaining on a retrievable answer."""
+    from src.indexing.hybrid import HybridIndex, load_chunks
+    from src.retrieval.pipeline import RetrievalPipeline
+    from src.config.settings import settings
+    chunks = load_chunks(settings.canonical_db)
+    idx = HybridIndex.load("data/indexes/hybrid")
+    pipe = RetrievalPipeline(idx, chunks)
+    calls = []
+
+    def fake_generate(q, e, comp, spec=None, intent=""):
+        calls.append(q)
+        return {"draft": "Uncited draft." if len(calls) == 1 else "Grounded [E1].",
+                "llm": "mock"}
+
+    orig = stages._generate
+    stages._generate = fake_generate
+    try:
+        evs = list(stages.run_staged(pipe, "What is SOME/IP?", None, {},
+                                     {"skip_clarify": True}))
+    finally:
+        stages._generate = orig
+    complete = evs[-1]
+    assert len(calls) == 2, "exactly one repair pass"
+    assert "Rewrite the answer" in calls[1]
+    assert complete["outcome"] != "ABSTAIN"
+    assert complete["answer"].startswith("Grounded")
+
+
 def test_api_chat_answers_directly_single_release_corpus():
     c = TestClient(app)
     r = c.post("/api/chat", json={"message": "What is the purpose of SOME/IP?", "skip_clarify": True})
