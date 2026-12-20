@@ -319,12 +319,33 @@ def _check_sql_with_sqlglot(query: str, *, family: str) -> None:
     if len(statements) != 1 or not parsed:
         raise ReadOnlyViolation("multi-statement queries are not allowed")
     expr = parsed[0]
+    # exp.Explain exists in older sqlglot releases only; newer ones parse
+    # EXPLAIN as a generic Command in some dialects. Reference it by name so
+    # the check works across versions.
+    explain_type = getattr(exp, "Explain", None)
+    allowed = tuple(t for t in (exp.Query, explain_type, exp.Describe, exp.Show,
+                                exp.Table, exp.Values) if t is not None)
     if isinstance(expr, exp.Command):
-        raise ReadOnlyViolation("unsupported SQL command")
-    if isinstance(expr, exp.Explain) and expr.args.get("analyze"):
+        head = str(expr.this or "").strip().upper()
+        rest = (expr.text("expression") or "").strip()
+        if head != "EXPLAIN" or not rest or rest.upper().startswith("ANALYZE"):
+            raise ReadOnlyViolation("unsupported SQL command")
+        try:
+            inner = [s for s in sqlglot.parse(rest, read=dialect,
+                                             error_level=ErrorLevel.RAISE)
+                     if s is not None]
+        except ParseError as exc:
+            raise ReadOnlyViolation(f"SQL parse error: {exc}") from exc
+        except Exception as exc:  # sqlglot may raise non-ParseError on odd input
+            raise ReadOnlyViolation(f"SQL parse error: {exc}") from exc
+        if len(inner) != 1:
+            raise ReadOnlyViolation("multi-statement queries are not allowed")
+        expr = inner[0]
+        if isinstance(expr, exp.Command):
+            raise ReadOnlyViolation("unsupported SQL command")
+    if explain_type is not None and isinstance(expr, explain_type) and expr.args.get("analyze"):
         raise ReadOnlyViolation("EXPLAIN ANALYZE is not allowed")
-    if not isinstance(expr, (exp.Query, exp.Explain, exp.Describe, exp.Show,
-                             exp.Table, exp.Values)):
+    if not isinstance(expr, allowed):
         raise ReadOnlyViolation(f"not a read statement: {type(expr).__name__}")
     write_types = tuple(
         getattr(exp, name) for name in
