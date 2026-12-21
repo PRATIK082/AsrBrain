@@ -13,12 +13,12 @@ def test_conversation_crud():
     assert c.delete(f"/api/conversations/{cid}").json()["ok"] is True
 
 
-def test_staged_event_sequence_mocked_llm():
+def test_staged_event_sequence_mocked_llm(retrieval_corpus):
     from src.indexing.hybrid import HybridIndex, load_chunks
     from src.retrieval.pipeline import RetrievalPipeline
-    from src.config.settings import settings
-    chunks = load_chunks(settings.canonical_db)
-    idx = HybridIndex.load("data/indexes/hybrid")
+    db, index = retrieval_corpus
+    chunks = load_chunks(db)
+    idx = HybridIndex.load(index)
     pipe = RetrievalPipeline(idx, chunks)
     orig = stages._generate
     stages._generate = lambda q, e, comp, spec=None, intent="": {"draft": "Mock [E1].", "llm": "mock"}
@@ -32,14 +32,14 @@ def test_staged_event_sequence_mocked_llm():
     assert evs[-1]["answer"].startswith("Mock")
 
 
-def test_staged_repairs_ungrounded_draft_once():
+def test_staged_repairs_ungrounded_draft_once(retrieval_corpus):
     """An uncited draft over retrieved evidence is retried with a citation
     instruction instead of abstaining on a retrievable answer."""
     from src.indexing.hybrid import HybridIndex, load_chunks
     from src.retrieval.pipeline import RetrievalPipeline
-    from src.config.settings import settings
-    chunks = load_chunks(settings.canonical_db)
-    idx = HybridIndex.load("data/indexes/hybrid")
+    db, index = retrieval_corpus
+    chunks = load_chunks(db)
+    idx = HybridIndex.load(index)
     pipe = RetrievalPipeline(idx, chunks)
     calls = []
 
@@ -62,7 +62,7 @@ def test_staged_repairs_ungrounded_draft_once():
     assert complete["answer"].startswith("Grounded")
 
 
-def test_api_chat_answers_directly_single_release_corpus():
+def test_api_chat_answers_directly_single_release_corpus(api_pipe):
     c = TestClient(app)
     r = c.post("/api/chat", json={"message": "What is the purpose of SOME/IP?", "skip_clarify": True})
     assert r.status_code == 200
